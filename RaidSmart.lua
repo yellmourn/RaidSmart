@@ -241,7 +241,9 @@ local DEFAULTS = {
     point = { "CENTER", "UIParent", "CENTER", 0, -120 },
     iconSize = 44,
     spacing = 4,
-    align = "CENTER",          -- LEFT / CENTER / RIGHT
+    align = "CENTER",          -- LEFT / CENTER / RIGHT (group mode)
+    moveMode = "GROUP",        -- GROUP / INDEPENDENT
+    iconPoints = {},           -- per-icon positions for INDEPENDENT
     showWhen = "ALWAYS",       -- ALWAYS / INSTANCE / RAID
     showLabels = true,
     minimap = { hide = false, minimapPos = 200 },
@@ -291,26 +293,42 @@ holder:EnableMouse(false)
 holder:RegisterForDrag("LeftButton")
 
 local moverBg = holder:CreateTexture(nil, "BACKGROUND")
-moverBg:SetPoint("TOPLEFT", -4, 4)
-moverBg:SetPoint("BOTTOMRIGHT", 4, -4)
 SetSolidColor(moverBg, 0.1, 0.6, 1, 0.25)
 moverBg:Hide()
 
 local moverText = holder:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-moverText:SetPoint("BOTTOM", holder, "TOP", 0, 6)
+moverText:SetPoint("TOP", holder, "BOTTOM", 0, -6)
 moverText:SetText("RaidSmart - " .. L.TOOLTIP_DRAG)
 moverText:Hide()
 
+local DEFAULT_POINT = { "CENTER", "UIParent", "CENTER", 0, -120 }
+
+local function IsIndependent()
+    return db and db.moveMode == "INDEPENDENT"
+end
+
+-- Frames that were dragged get flagged as user-placed, which makes the
+-- game restore them from its own layout cache. Our saved variables are
+-- the only source of truth, so turn that off again after every drag.
+local function ClearUserPlaced(f)
+    if f.SetUserPlaced then pcall(f.SetUserPlaced, f, false) end
+end
+
+local function ReadPoint(f)
+    local point, _, relPoint, x, y = f:GetPoint(1)
+    return { point or "CENTER", "UIParent", relPoint or "CENTER", x or 0, y or 0 }
+end
+
 local function SavePosition()
-    local point, _, relPoint, x, y = holder:GetPoint(1)
-    db.point = { point or "CENTER", "UIParent", relPoint or "CENTER", x or 0, y or 0 }
+    db.point = ReadPoint(holder)
 end
 
 holder:SetScript("OnDragStart", function(self)
-    if db and not db.locked then self:StartMoving() end
+    if db and not db.locked and not IsIndependent() then self:StartMoving() end
 end)
 holder:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
+    ClearUserPlaced(self)
     if db then SavePosition() end
 end)
 
@@ -321,6 +339,15 @@ local function CreateIcon(key)
     local b = CreateFrame("Button", "RaidSmartIcon_" .. key, holder)
     b:SetSize(44, 44)
     b:EnableMouse(false)
+    b:SetMovable(true)
+    b:SetClampedToScreen(true)
+
+    -- Highlight shown behind each icon (and its label) while unlocked in
+    -- independent mode.
+    local mover = b:CreateTexture(nil, "BACKGROUND", nil, -8)
+    SetSolidColor(mover, 0.1, 0.6, 1, 0.35)
+    mover:Hide()
+    b.moverBg = mover
 
     local border = b:CreateTexture(nil, "BACKGROUND")
     border:SetAllPoints(b)
@@ -333,12 +360,13 @@ local function CreateIcon(key)
     tex:SetTexture(info.texture)
     b.icon = tex
 
+    -- Label sits above the icon; the timer / percentage sits in the middle.
     local label = b:CreateFontString(nil, "OVERLAY")
-    label:SetPoint("CENTER", b, "CENTER", 0, 4)
+    label:SetPoint("BOTTOM", b, "TOP", 0, 2)
     b.label = label
 
     local value = b:CreateFontString(nil, "OVERLAY")
-    value:SetPoint("TOP", label, "BOTTOM", 0, -2)
+    value:SetPoint("CENTER", b, "CENTER", 0, 0)
     b.value = value
 
     b.key = key
@@ -349,23 +377,44 @@ end
 
 for _, key in ipairs(ORDER) do CreateIcon(key) end
 
--- Drags that start on an icon move the whole group while unlocked.
+-- Unlocked: in group mode a drag on any icon moves the whole row; in
+-- independent mode it moves just that icon.
 for _, key in ipairs(ORDER) do
     local b = icons[key]
     b:RegisterForDrag("LeftButton")
-    b:SetScript("OnDragStart", function() if db and not db.locked then holder:StartMoving() end end)
-    b:SetScript("OnDragStop", function()
-        holder:StopMovingOrSizing()
-        if db then SavePosition() end
+    b:SetScript("OnDragStart", function(self)
+        if not db or db.locked then return end
+        self.dragging = true
+        if IsIndependent() then self:StartMoving() else holder:StartMoving() end
+    end)
+    b:SetScript("OnDragStop", function(self)
+        if not self.dragging then return end
+        self.dragging = false
+        if IsIndependent() then
+            self:StopMovingOrSizing()
+            ClearUserPlaced(self)
+            db.iconPoints[key] = ReadPoint(self)
+        else
+            holder:StopMovingOrSizing()
+            ClearUserPlaced(holder)
+            SavePosition()
+        end
     end)
 end
 
 local FONT = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
 
+-- Space the labels take up above the icons.
+local function LabelSpace()
+    if not db.showLabels then return 0 end
+    return math.max(8, math.floor(db.iconSize * 0.24 + 0.5)) + 4
+end
+
 local function ApplyIconFonts()
     local size = db.iconSize
-    local labelSize = math.max(7, math.floor(size * 0.22 + 0.5))
-    local valueSize = math.max(8, math.floor(size * 0.24 + 0.5))
+    local labelSize = math.max(8, math.floor(size * 0.24 + 0.5))
+    local valueSize = math.max(9, math.floor(size * 0.30 + 0.5))
+    local labelSpace = LabelSpace()
     for _, key in ipairs(ORDER) do
         local b = icons[key]
         b:SetSize(size, size)
@@ -373,14 +422,32 @@ local function ApplyIconFonts()
         b.value:SetFont(FONT, valueSize, "OUTLINE")
         b.label:SetText(ICON_INFO[key].label)
         b.label:SetShown(db.showLabels)
-        b.label:ClearAllPoints()
-        b.value:ClearAllPoints()
-        if db.showLabels then
-            b.label:SetPoint("CENTER", b, "CENTER", 0, math.floor(size * 0.1 + 0.5))
-            b.value:SetPoint("TOP", b.label, "BOTTOM", 0, -1)
-        else
-            b.value:SetPoint("CENTER", b, "CENTER", 0, 0)
-        end
+        b.moverBg:ClearAllPoints()
+        b.moverBg:SetPoint("TOPLEFT", b, "TOPLEFT", -3, 3 + labelSpace)
+        b.moverBg:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 3, -3)
+    end
+    moverBg:ClearAllPoints()
+    moverBg:SetPoint("TOPLEFT", holder, "TOPLEFT", -4, 4 + labelSpace)
+    moverBg:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", 4, -4)
+end
+
+-- Saves each icon's position as it would sit in the full (uncollapsed)
+-- group row, so switching to independent mode starts from the line.
+local function SetIconPointsFromRow()
+    local size, sp = db.iconSize, db.spacing
+    local width = #ORDER * size + (#ORDER - 1) * sp
+    local left, top = holder:GetLeft(), holder:GetTop()
+    local ux, uy = UIParent:GetCenter()
+    if not (left and top and ux and uy) then
+        -- Layout not resolved yet: work from the saved group position.
+        ux, uy = 0, 0
+        left = (db.point[4] or 0) - width / 2
+        top = (db.point[5] or 0) + size / 2
+    end
+    for i, key in ipairs(ORDER) do
+        local cx = left + (i - 1) * (size + sp) + size / 2
+        local cy = top - size / 2
+        db.iconPoints[key] = { "CENTER", "UIParent", "CENTER", cx - ux, cy - uy }
     end
 end
 
@@ -388,7 +455,9 @@ local lastLayoutSig
 local function LayoutIcons(force)
     local size, sp = db.iconSize, db.spacing
     local width = #ORDER * size + (#ORDER - 1) * sp
-    local shown, sig = {}, ""
+    holder:SetSize(width, size)
+
+    local shown, sig = {}, db.moveMode
     for _, key in ipairs(ORDER) do
         if icons[key].wanted then
             shown[#shown + 1] = icons[key]
@@ -399,7 +468,26 @@ local function LayoutIcons(force)
     if sig == lastLayoutSig and not force then return end
     lastLayoutSig = sig
 
-    holder:SetSize(width, size)
+    if IsIndependent() then
+        -- Each icon keeps its own spot; hidden icons leave their gap.
+        for _, key in ipairs(ORDER) do
+            local b = icons[key]
+            if not b.dragging then
+                local p = db.iconPoints[key]
+                if not p then
+                    SetIconPointsFromRow()
+                    p = db.iconPoints[key]
+                end
+                b:ClearAllPoints()
+                b:SetPoint(p[1] or "CENTER", UIParent, p[3] or "CENTER", p[4] or 0, p[5] or 0)
+            end
+            b:SetShown(b.wanted)
+        end
+        return
+    end
+
+    -- Group: shown icons are packed together, so the row grows and
+    -- shrinks as icons appear and disappear.
     local total = #shown * size + math.max(0, #shown - 1) * sp
     local startX = (width - total) / 2
     if db.align == "LEFT" then
@@ -421,6 +509,14 @@ local function ApplyPosition()
     local p = db.point
     holder:ClearAllPoints()
     holder:SetPoint(p[1] or "CENTER", UIParent, p[3] or "CENTER", p[4] or 0, p[5] or 0)
+end
+
+local function ResetPositions()
+    db.point = { DEFAULT_POINT[1], DEFAULT_POINT[2], DEFAULT_POINT[3], DEFAULT_POINT[4], DEFAULT_POINT[5] }
+    ApplyPosition()
+    db.iconPoints = {}
+    if IsIndependent() then SetIconPointsFromRow() end
+    LayoutIcons(true)
 end
 
 -- ---------------------------------------------------------------------
@@ -754,7 +850,7 @@ buffIcon:EnableMouse(true)
 buffIcon:SetScript("OnEnter", function(self)
     RefreshBuffList()
     buffList:ClearAllPoints()
-    buffList:SetPoint("BOTTOMRIGHT", self, "TOPRIGHT", 0, 4)
+    buffList:SetPoint("BOTTOMRIGHT", self, "TOPRIGHT", 0, LabelSpace() + 4)
     buffList:Show()
 end)
 buffIcon:SetScript("OnLeave", function()
@@ -856,13 +952,27 @@ end)
 
 local function ApplyLockState()
     local unlocked = not db.locked
-    holder:EnableMouse(unlocked)
-    moverBg:SetShown(unlocked)
-    moverText:SetShown(unlocked)
+    local independent = IsIndependent()
+    holder:EnableMouse(unlocked and not independent)
+    moverBg:SetShown(unlocked and not independent)
+    moverText:SetShown(unlocked and not independent)
     for _, key in ipairs(ORDER) do
-        if key ~= "buffs" then icons[key]:EnableMouse(unlocked) end
+        local b = icons[key]
+        if key ~= "buffs" then b:EnableMouse(unlocked) end
+        b.moverBg:SetShown(unlocked and independent)
     end
     UpdateDisplay()
+end
+
+local function SetMoveMode(mode)
+    if mode == db.moveMode then return end
+    if mode == "INDEPENDENT" then
+        -- Start each icon where it sits in the line right now.
+        SetIconPointsFromRow()
+    end
+    db.moveMode = mode
+    LayoutIcons(true)
+    ApplyLockState()
 end
 
 local function SetLocked(state)
@@ -1027,11 +1137,18 @@ local function BuildGeneralTab()
         function() return db.showWhen end,
         function(v) db.showWhen = v; UpdateDisplay() end)
 
+    local movement = MakeRadioGroup(f, L.OPT_MOVE_MODE, {
+        { "GROUP", L.OPT_MOVE_GROUP },
+        { "INDEPENDENT", L.OPT_MOVE_INDEPENDENT },
+    }, "TOPLEFT", showWhen.last, "BOTTOMLEFT", 2, -14,
+        function() return db.moveMode end,
+        function(v) SetMoveMode(v) end)
+
     local align = MakeRadioGroup(f, L.OPT_ALIGN, {
         { "LEFT", L.OPT_ALIGN_LEFT },
         { "CENTER", L.OPT_ALIGN_CENTER },
         { "RIGHT", L.OPT_ALIGN_RIGHT },
-    }, "TOPLEFT", showWhen.last, "BOTTOMLEFT", 2, -14,
+    }, "TOPLEFT", movement.last, "BOTTOMLEFT", 2, -14,
         function() return db.align end,
         function(v) db.align = v; LayoutIcons(true) end)
 
@@ -1049,10 +1166,7 @@ local function BuildGeneralTab()
     reset:SetSize(140, 22)
     reset:SetPoint("TOPLEFT", spacing, "BOTTOMLEFT", 0, -36)
     reset:SetText(L.OPT_RESET_POS)
-    reset:SetScript("OnClick", function()
-        db.point = { "CENTER", "UIParent", "CENTER", 0, -120 }
-        ApplyPosition()
-    end)
+    reset:SetScript("OnClick", function() ResetPositions() end)
 
     local tip = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     tip:SetPoint("TOPLEFT", reset, "BOTTOMLEFT", 0, -16)
@@ -1065,6 +1179,7 @@ local function BuildGeneralTab()
         labels:SetChecked(db.showLabels)
         minimap:SetChecked(not db.minimap.hide)
         showWhen.Refresh()
+        movement.Refresh()
         align.Refresh()
         size.Refresh()
         spacing.Refresh()
@@ -1265,8 +1380,7 @@ SlashCmdList["RAIDSMART"] = function(msg)
         SetLocked(false)
         Chat(L.MSG_UNLOCKED)
     elseif cmd == "reset" then
-        db.point = { "CENTER", "UIParent", "CENTER", 0, -120 }
-        ApplyPosition()
+        ResetPositions()
         Chat(L.MSG_RESET)
     elseif cmd == "buffs" then
         Chat(L.MSG_BUFF_LIST)

@@ -1,0 +1,95 @@
+-- RaidSmart localization: English (default).
+-- Every key used by the addon is defined here. A key missing from a
+-- translation falls back to the English text below.
+
+local _, ns = ...
+ns.L = ns.L or {}
+local L = ns.L
+
+-- Icon labels
+L.LABEL_WEAPON = "WEAPON"
+L.LABEL_FLASK = "FLASK"
+L.LABEL_ELIXIR = "ELIXIR"
+L.LABEL_FOOD = "FOOD"
+L.LABEL_REPAIR = "REPAIR"
+L.LABEL_BUFFS = "BUFFS"
+
+-- Names used in tooltips / options
+L.NAME_WEAPON = "Weapon Enhancement"
+L.NAME_FLASK = "Flask"
+L.NAME_ELIXIR = "Elixir"
+L.NAME_FOOD = "Well Fed"
+L.NAME_REPAIR = "Durability"
+L.NAME_BUFFS = "Raid Buffs"
+
+L.MISSING = "Missing"
+L.ACTIVE = "Active"
+L.NO_WEAPON = "No weapon equipped"
+L.NO_GROUP_BUFFS = "No group buffs available from your group."
+L.ALL_GOOD = "Everything is covered."
+
+L.TOOLTIP_OPEN_OPTIONS = "Click to open or close the options."
+L.TOOLTIP_DRAG = "Drag to move (unlock in the options)."
+
+L.MSG_LOCKED = "icons locked."
+L.MSG_UNLOCKED = "icons unlocked, drag them to reposition."
+L.MSG_RESET = "position reset."
+L.MSG_BUFF_LIST = "your current buffs (name - spell ID):"
+L.MSG_HELP = "commands: /raidsmart (options), /raidsmart lock, /raidsmart unlock, /raidsmart reset, /raidsmart buffs"
+
+-- Options window
+L.OPTIONS_TITLE = "RaidSmart Options"
+L.FOOTER = "Version %s   |   Client: %s"
+L.TAB_GENERAL = "General"
+L.TAB_TRACKING = "Tracking"
+L.TAB_RAIDBUFFS = "Raid Buffs"
+
+L.OPT_LOCK = "Lock icon position"
+L.OPT_LABELS = "Show labels on icons"
+L.OPT_MINIMAP = "Show minimap button"
+L.OPT_SHOW_WHEN = "Show icons:"
+L.OPT_SHOW_ALWAYS = "At all times"
+L.OPT_SHOW_INSTANCE = "In dungeons and raids"
+L.OPT_SHOW_RAID = "In raids only"
+L.OPT_ICON_SIZE = "Icon Size"
+L.OPT_SPACING = "Icon Spacing"
+L.OPT_ALIGN = "Icon alignment:"
+L.OPT_ALIGN_LEFT = "Left"
+L.OPT_ALIGN_CENTER = "Center"
+L.OPT_ALIGN_RIGHT = "Right"
+L.OPT_RESET_POS = "Reset Position"
+L.OPT_CURRENT = "Current: %d"
+L.OPT_TIP = "While this window is open, every tracked icon is shown so you can position it. Unlock the icons to drag them."
+
+L.OPT_TRACK_WEAPON = "Track weapon enhancement"
+L.OPT_TRACK_FLASK = "Track flask"
+L.OPT_TRACK_ELIXIR = "Track elixir"
+L.OPT_TRACK_FOOD = "Track Well Fed"
+L.OPT_TRACK_REPAIR = "Track durability"
+L.OPT_LOW_TIME = "Show when time left is below"
+L.OPT_LOW_TIME_VALUE = "%d min"
+L.OPT_LOW_TIME_OFF = "Only when missing"
+L.OPT_DURABILITY = "Show durability at or below"
+L.OPT_DURABILITY_VALUE = "%d%%"
+L.OPT_DURABILITY_AVG = "Use average durability (instead of lowest item)"
+L.OPT_CHECK_OFFHAND = "Also check off-hand weapon"
+L.OPT_FLASK_COVERS_ELIXIR = "A flask also counts as an elixir"
+
+L.OPT_TRACK_RAIDBUFFS = "Track missing raid buffs"
+L.OPT_RAIDBUFFS_ALWAYS = "Always show the Buffs icon (even when nothing is missing)"
+L.OPT_RAIDBUFFS_LIST = "Buffs to check for:"
+L.OPT_RAIDBUFFS_HINT = "A buff is only expected when someone of the class that gives it is in your group (or it's you). Paladin blessings: you're expected to have one blessing per Paladin in the group, up to the blessings ticked above. Hover over the Buffs icon to see what you have and what's missing."
+
+-- Raid buff display names
+L.BUFF_MOTW = "Mark of the Wild / Gift of the Wild"
+L.BUFF_TRUESHOT = "Trueshot Aura"
+L.BUFF_INT = "Arcane Intellect / Arcane Brilliance"
+L.BUFF_MIGHT = "Blessing of Might"
+L.BUFF_WISDOM = "Blessing of Wisdom"
+L.BUFF_KINGS = "Blessing of Kings"
+L.BUFF_FORT = "Power Word: Fortitude / Prayer of Fortitude"
+L.BUFF_SHOUT = "Battle Shout"
+
+L.CLIENT_FOREVER = "WoW: Forever"
+L.CLIENT_ERA = "WoW Classic"
+L.CLIENT_TBC = "Burning Crusade Classic"

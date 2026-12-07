@@ -1,5 +1,8 @@
 # RaidSmart Changelog
 
+## 1.60.1b
+- Fixed an error in combat after using an icon's pick list.
+
 ## 1.60.1a
 - Now for WoW: Forever only.
 - Left-click Flask, Elixir, Food or Weapon to pick one from your bags. Left-click Buffs to cast one of your own buffs.

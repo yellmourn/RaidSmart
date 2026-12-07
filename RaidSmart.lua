@@ -467,7 +467,15 @@ local function SetIconPointsFromRow()
 end
 
 local lastLayoutSig
+local layoutPending = false
 local function LayoutIcons(force)
+    -- Safety net: if the game has locked the row in combat, wait until
+    -- combat ends instead of erroring.
+    if InCombatLockdown() and holder.IsProtected and holder:IsProtected() then
+        layoutPending = true
+        return
+    end
+    layoutPending = false
     local size, sp = db.iconSize, db.spacing
     local width = #ORDER * size + (#ORDER - 1) * sp
     holder:SetSize(width, size)
@@ -1220,8 +1228,18 @@ local function ShowPicker(kind, anchor)
         pickerHint:Hide()
     end
     picker:SetSize(width, height)
+    -- Placed on the screen above the icon, NOT attached to the icon: the
+    -- picker holds protected (secure) buttons, and anything they are
+    -- attached to becomes locked in combat, which would stop the icon row
+    -- from updating mid-fight.
+    local scale = (anchor:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
+    local cx, top = anchor:GetCenter(), anchor:GetTop()
     picker:ClearAllPoints()
-    picker:SetPoint("BOTTOM", anchor, "TOP", 0, LabelSpace() + 4)
+    if cx and top then
+        picker:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", cx * scale, (top + LabelSpace() + 4) * scale)
+    else
+        picker:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    end
     picker:Show()
 end
 
@@ -2113,6 +2131,7 @@ SafeRegister("SPELLS_CHANGED")
 SafeRegister("MERCHANT_SHOW")
 SafeRegister("MERCHANT_CLOSED")
 SafeRegister("PLAYER_REGEN_DISABLED")
+SafeRegister("PLAYER_REGEN_ENABLED")
 SafeRegister("BAG_UPDATE_DELAYED")
 
 events:SetScript("OnEvent", function(_, event, arg1)
@@ -2152,6 +2171,8 @@ events:SetScript("OnEvent", function(_, event, arg1)
         OnMerchantShow()
     elseif event == "MERCHANT_CLOSED" then
         OnMerchantClosed()
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        if layoutPending then LayoutIcons(true) end
     elseif event == "PLAYER_REGEN_DISABLED" then
         -- Secure buttons can't change in combat, so close the picker now.
         picker:Hide()

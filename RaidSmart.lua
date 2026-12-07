@@ -244,7 +244,7 @@ local DEFAULTS = {
     align = "CENTER",          -- LEFT / CENTER / RIGHT (group mode)
     moveMode = "GROUP",        -- GROUP / INDEPENDENT
     iconPoints = {},           -- per-icon positions for INDEPENDENT
-    showWhen = "ALWAYS",       -- ALWAYS / INSTANCE / RAID
+    showWhen = "ALWAYS",       -- ALWAYS / INSTANCE / RAID / DUNGEON
     showLabels = true,
     minimap = { hide = false, minimapPos = 200 },
     track = { weapon = true, flask = true, elixir = true, food = true, repair = true, buffs = true },
@@ -275,7 +275,9 @@ local db -- RaidSmartDB once loaded
 -- Icon frames
 -- ---------------------------------------------------------------------
 
-local ORDER = { "weapon", "flask", "elixir", "food", "repair", "buffs" }
+-- Fixed left-to-right order. Hidden icons are skipped (collapsed) in
+-- group mode; the order itself never changes.
+local ORDER = { "repair", "food", "flask", "elixir", "weapon", "buffs" }
 local ICON_INFO = {
     weapon = { texture = ICON_WEAPON, label = L.LABEL_WEAPON, name = L.NAME_WEAPON },
     flask  = { texture = ICON_FLASK,  label = L.LABEL_FLASK,  name = L.NAME_FLASK },
@@ -635,6 +637,7 @@ local function ZoneAllowsDisplay()
     local inInstance, instanceType = IsInInstance()
     if not inInstance then return false end
     if db.showWhen == "RAID" then return instanceType == "raid" end
+    if db.showWhen == "DUNGEON" then return instanceType == "party" end
     return instanceType == "raid" or instanceType == "party"
 end
 
@@ -1133,6 +1136,7 @@ local function BuildGeneralTab()
         { "ALWAYS", L.OPT_SHOW_ALWAYS },
         { "INSTANCE", L.OPT_SHOW_INSTANCE },
         { "RAID", L.OPT_SHOW_RAID },
+        { "DUNGEON", L.OPT_SHOW_DUNGEON },
     }, "TOPLEFT", minimap, "BOTTOMLEFT", 4, -14,
         function() return db.showWhen end,
         function(v) db.showWhen = v; UpdateDisplay() end)
@@ -1276,7 +1280,7 @@ local function BuildRaidBuffsTab()
     local checks = {}
     local prev = header
     for i, buff in ipairs(RAID_BUFFS) do
-        local cb = MakeCheck(f, "      " .. buff.label, "TOPLEFT", prev, "BOTTOMLEFT", (i == 1) and -2 or 0, (i == 1) and -2 or 4, function(v)
+        local cb = MakeCheck(f, buff.label, "TOPLEFT", prev, "BOTTOMLEFT", (i == 1) and -2 or 0, (i == 1) and -2 or 4, function(v)
             db.raidBuffs[buff.key] = v
             UpdateDisplay()
         end)
@@ -1285,6 +1289,12 @@ local function BuildRaidBuffsTab()
         icon:SetPoint("LEFT", cb, "RIGHT", 2, 1)
         icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
         icon:SetTexture(buff.icon)
+        -- Put the name to the right of the spell icon instead of under it.
+        local label = cb.Text or cb.text or GetGlobal(cb:GetName() .. "Text")
+        if label then
+            label:ClearAllPoints()
+            label:SetPoint("LEFT", icon, "RIGHT", 6, 0)
+        end
         cb.buffKey = buff.key
         checks[#checks + 1] = cb
         prev = cb

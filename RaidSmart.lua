@@ -1235,7 +1235,7 @@ end
 
 if UISpecialFrames then table.insert(UISpecialFrames, "RaidSmartPicker") end
 
--- Clicks and tooltips on the icons.
+-- Clicks on the icons.
 local CLICKABLE = { flask = true, elixir = true, food = true, weapon = true, buffs = true }
 for key in pairs(CLICKABLE) do
     local b = icons[key]
@@ -1246,16 +1246,6 @@ for key in pairs(CLICKABLE) do
         buffList:Hide()
         ShowPicker(key, self)
     end)
-    if key ~= "buffs" then
-        b:SetScript("OnEnter", function(self)
-            if picker:IsShown() then return end
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            GameTooltip:SetText(ICON_INFO[key].name)
-            GameTooltip:AddLine(L.TOOLTIP_CLICK_USE, 1, 1, 1, true)
-            GameTooltip:Show()
-        end)
-        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    end
 end
 
 -- The Buffs hover list stays out of the way while the picker is open.

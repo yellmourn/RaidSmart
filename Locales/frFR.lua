@@ -76,7 +76,6 @@ L.MSG_NONE_FOOD = "vous n'avez aucune nourriture qui rend Bien nourri dans vos s
 L.MSG_NONE_WEAPON = "vous n'avez aucune amélioration d'arme dans vos sacs."
 L.MSG_NONE_BUFFS = "vous ne connaissez aucune de ces améliorations."
 L.MSG_IN_COMBAT = "impossible en combat."
-L.TOOLTIP_CLICK_USE = "Clic gauche pour en utiliser un de vos sacs."
 L.TOOLTIP_CLICK_CAST = "Clic gauche pour lancer une de vos améliorations."
 L.PICKER_WEAPON_HINT = "Clic gauche : main droite. Clic droit : main gauche."
 L.TAB_REPAIR = "Réparation"

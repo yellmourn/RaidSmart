@@ -1269,9 +1269,12 @@ end)
 
 -- ---------------------------------------------------------------------
 -- Automatic repair at a vendor (repairs every item). Can ask first with
--- the same kind of popup SimpleAmmoCount uses for its Thrown weapon
--- question. When SimpleAmmoCount asks that question, RaidSmart's popup
--- always ends up below it.
+-- a popup that looks like the game's (and SimpleAmmoCount's) question
+-- popups. It is RaidSmart's own window: Blizzard's popup system is never
+-- written to, because addon writes there can taint the game's UI and
+-- block things like using items from the bags. It always sits below any
+-- game popup that is showing, such as SimpleAmmoCount's Thrown weapon
+-- question.
 -- ---------------------------------------------------------------------
 
 -- Money with the g, s and c letters in the game's coin colors (same
@@ -1290,19 +1293,27 @@ local function FormatMoney(copper)
 end
 
 local SAC_POPUP = "SIMPLEAMMOCOUNT_REPAIR_THROWN"
-local POPUP = "RAIDSMART_REPAIR_ALL"
 
 local function IsSimpleAmmoCountLoaded()
     local fn = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
     return fn and SafeCall(fn, "SimpleAmmoCount") and true or false
 end
 
-local function FindVisiblePopup(which)
-    if StaticPopup_FindVisible then return StaticPopup_FindVisible(which) end
+-- Reads (never changes) the game's popups.
+local function GamePopups()
+    local list = {}
     for i = 1, (STATICPOPUP_NUMDIALOGS or 4) do
         local f = GetGlobal("StaticPopup" .. i)
-        if f and f:IsShown() and f.which == which then return f end
+        if f and f:IsShown() then list[#list + 1] = f end
     end
+    return list
+end
+
+local function IsGamePopupShown(which)
+    for _, f in ipairs(GamePopups()) do
+        if f.which == which then return true end
+    end
+    return false
 end
 
 local merchantOpen = false
@@ -1326,70 +1337,103 @@ local function DoRepairAll()
 end
 
 local function PopupText(cost)
-    local text = L.REPAIR_ALL_QUESTION
+    local text = L.REPAIR_ALL_QUESTION .. "\n\n"
     if durabilityPct then
-        text = text .. "\n\n" .. string.format(L.REPAIR_ALL_DURABILITY, math.floor(durabilityPct))
-        text = text .. "\n" .. string.format(L.REPAIR_ALL_COST, FormatMoney(cost))
-    else
-        text = text .. "\n\n" .. string.format(L.REPAIR_ALL_COST, FormatMoney(cost))
+        text = text .. string.format(L.REPAIR_ALL_DURABILITY, math.floor(durabilityPct)) .. "\n"
     end
-    return text
+    return text .. string.format(L.REPAIR_ALL_COST, FormatMoney(cost))
 end
 
-StaticPopupDialogs = StaticPopupDialogs or {}
-StaticPopupDialogs[POPUP] = {
-    text = "%s",
-    button1 = YES or "Yes",
-    button2 = NO or "No",
-    OnAccept = function() DoRepairAll() end,
-    timeout = 0,
-    whileDead = false,
-    hideOnEscape = true,
-    preferredIndex = 3,
-}
-
-local function ShowRepairPopup(cost)
-    SafeCall(StaticPopup_Show, POPUP, PopupText(cost))
+-- The popup window
+local POPUP_WIDTH = 320
+local repairPopup = CreateCompatFrame("Frame", "RaidSmartRepairPopup", UIParent)
+repairPopup:SetWidth(POPUP_WIDTH)
+repairPopup:SetFrameStrata("DIALOG")
+repairPopup:SetToplevel(true)
+repairPopup:SetClampedToScreen(true)
+repairPopup:EnableMouse(true)
+repairPopup:Hide()
+if repairPopup.SetBackdrop then
+    repairPopup:SetBackdrop({
+        bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+        edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
+        tile = true, tileSize = 32, edgeSize = 32,
+        insets = { left = 11, right = 12, top = 12, bottom = 11 },
+    })
+else
+    local bg = repairPopup:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(repairPopup)
+    SetSolidColor(bg, 0, 0, 0, 0.85)
 end
 
--- While RaidSmart's popup is up: keep it below SimpleAmmoCount's (standard
--- popups stack in the order they were shown, so if SimpleAmmoCount's came
--- second, show ours again to move it to the bottom), and keep its cost
--- current (e.g. after SimpleAmmoCount repaired the Thrown weapon).
-local watch = CreateFrame("Frame")
-watch:Hide()
-watch:SetScript("OnUpdate", function(self, elapsed)
-    self.t = self.t + elapsed
-    if self.t < 0.1 then return end
-    self.t = 0
-    local ours = FindVisiblePopup(POPUP)
-    if not ours or not merchantOpen then
-        self:Hide()
-        return
-    end
-    local cost, canRepair = RepairCost()
-    if not canRepair then
-        SafeCall(StaticPopup_Hide, POPUP)
-        self:Hide()
-        return
-    end
-    local sac = FindVisiblePopup(SAC_POPUP)
-    local oursTop, sacTop = ours:GetTop(), sac and sac:GetTop()
-    if sac and oursTop and sacTop and oursTop > sacTop then
-        SafeCall(StaticPopup_Hide, POPUP)
-        ShowRepairPopup(cost)
-        self.cost = cost
-        return
-    end
-    if cost ~= self.cost then
-        self.cost = cost
-        local fs = ours.text or GetGlobal((ours:GetName() or "") .. "Text")
-        if fs then
-            fs:SetText(PopupText(cost))
-            if StaticPopup_Resize then SafeCall(StaticPopup_Resize, ours, POPUP) end
+local repairPopupText = repairPopup:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+repairPopupText:SetPoint("TOP", 0, -16)
+repairPopupText:SetWidth(POPUP_WIDTH - 40)
+repairPopupText:SetJustifyH("CENTER")
+
+local repairYes = CreateFrame("Button", nil, repairPopup, "UIPanelButtonTemplate")
+repairYes:SetSize(120, 22)
+repairYes:SetPoint("BOTTOMRIGHT", repairPopup, "BOTTOM", -6, 16)
+repairYes:SetText(YES or "Yes")
+local repairNo = CreateFrame("Button", nil, repairPopup, "UIPanelButtonTemplate")
+repairNo:SetSize(120, 22)
+repairNo:SetPoint("BOTTOMLEFT", repairPopup, "BOTTOM", 6, 16)
+repairNo:SetText(NO or "No")
+
+repairYes:SetScript("OnClick", function()
+    repairPopup:Hide()
+    DoRepairAll()
+end)
+repairNo:SetScript("OnClick", function() repairPopup:Hide() end)
+if UISpecialFrames then table.insert(UISpecialFrames, "RaidSmartRepairPopup") end
+
+local function SetPopupCost(cost)
+    repairPopup.cost = cost
+    repairPopupText:SetText(PopupText(cost))
+    repairPopup:SetHeight((repairPopupText:GetStringHeight() or 40) + 16 + 16 + 22 + 16)
+end
+
+-- Below the lowest game popup that is showing, otherwise where the
+-- game's first popup would be.
+local function PlacePopup()
+    local lowest, lowestBottom
+    for _, f in ipairs(GamePopups()) do
+        local bottom = f:GetBottom()
+        if bottom and (not lowestBottom or bottom < lowestBottom) then
+            lowest, lowestBottom = f, bottom
         end
     end
+    if lowest == repairPopup.anchor and repairPopup.placed then return end
+    repairPopup.anchor, repairPopup.placed = lowest, true
+    repairPopup:ClearAllPoints()
+    if lowest then
+        repairPopup:SetPoint("TOP", lowest, "BOTTOM", 0, 0)
+    else
+        repairPopup:SetPoint("TOP", UIParent, "TOP", 0, -135)
+    end
+end
+
+-- While the popup is up: stay below the game's popups, keep the cost
+-- current (e.g. after SimpleAmmoCount repaired the Thrown weapon), and
+-- close if there is nothing left to repair.
+local popupElapsed = 0
+repairPopup:SetScript("OnUpdate", function(self, elapsed)
+    popupElapsed = popupElapsed + elapsed
+    if popupElapsed < 0.1 then return end
+    popupElapsed = 0
+    if not merchantOpen then self:Hide() return end
+    local cost, canRepair = RepairCost()
+    if not canRepair then self:Hide() return end
+    if cost ~= self.cost then SetPopupCost(cost) end
+    PlacePopup()
 end)
+
+local function ShowRepairPopup(cost)
+    SetPopupCost(cost)
+    repairPopup.placed = false
+    PlacePopup()
+    repairPopup:Show()
+end
 
 -- Returns false to try again (repair cost not readable yet).
 local function RunAutoRepair(lastTry)
@@ -1411,8 +1455,6 @@ local function RunAutoRepair(lastTry)
     end
     if db.repair.ask then
         ShowRepairPopup(cost)
-        watch.t, watch.cost = 0, cost
-        watch:Show()
     else
         DoRepairAll()
     end
@@ -1436,7 +1478,7 @@ end
 
 -- After the vendor opens, ask right away. If SimpleAmmoCount is about to
 -- ask about the Thrown weapon, wait for its question (it comes a moment
--- later) so ours shows below it; give up waiting after 1.7 seconds.
+-- later) so ours appears below it; give up waiting after 1.7 seconds.
 local SAC_WAIT = 1.7
 local REPAIR_TRIES = 10
 local repairDelay = CreateFrame("Frame")
@@ -1444,7 +1486,7 @@ repairDelay:Hide()
 repairDelay:SetScript("OnUpdate", function(self, elapsed)
     self.elapsed = self.elapsed + elapsed
     if self.waitForSac then
-        if self.elapsed < SAC_WAIT and not FindVisiblePopup(SAC_POPUP) then return end
+        if self.elapsed < SAC_WAIT and not IsGamePopupShown(SAC_POPUP) then return end
         self.waitForSac = false
         self.next = self.elapsed
     end
@@ -1469,8 +1511,7 @@ end
 local function OnMerchantClosed()
     merchantOpen = false
     repairDelay:Hide()
-    watch:Hide()
-    SafeCall(StaticPopup_Hide, POPUP)
+    repairPopup:Hide()
 end
 
 -- ---------------------------------------------------------------------

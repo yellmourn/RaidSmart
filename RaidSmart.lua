@@ -266,6 +266,7 @@ local DEFAULTS = {
     checkOffHand = false,
     flaskCoversElixir = false,
     raidBuffsAlways = false,
+    repair = { enabled = false, ask = true, limit = 0 }, -- limit in gold, 0 = none
     raidBuffs = { motw = true, trueshot = true, int = true, might = true, wisdom = true, kings = true, fort = true, shout = true },
 }
 
@@ -810,6 +811,10 @@ buffListTitle:SetText(L.NAME_BUFFS)
 local buffListRows = {}
 local ROW_HEIGHT = 18
 
+local buffListHint = buffList:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+buffListHint:SetPoint("BOTTOMLEFT", 8, 8)
+buffListHint:SetJustifyH("LEFT")
+
 local function GetBuffListRow(i)
     local row = buffListRows[i]
     if row then return row end
@@ -868,7 +873,22 @@ local function RefreshBuffList()
         row:Show()
         count = 1
     end
-    buffList:SetSize(width, 36 + count * ROW_HEIGHT)
+    -- Footer: how to cast your own buffs (only if you have any).
+    local _, class = UnitClass("player")
+    local canCast = false
+    for _, buff in ipairs(RAID_BUFFS) do
+        if buff.class == class and PlayerKnowsBuff(buff) then canCast = true break end
+    end
+    local extra = 0
+    if canCast then
+        buffListHint:SetText(L.TOOLTIP_CLICK_CAST)
+        buffListHint:Show()
+        width = math.max(width, (buffListHint:GetStringWidth() or 0) + 16)
+        extra = (buffListHint:GetStringHeight() or 12) + 4
+    else
+        buffListHint:Hide()
+    end
+    buffList:SetSize(width, 36 + count * ROW_HEIGHT + extra)
 end
 
 local buffListElapsed = 0
@@ -891,6 +911,530 @@ end)
 buffIcon:SetScript("OnLeave", function()
     buffList:Hide()
 end)
+
+-- ---------------------------------------------------------------------
+-- Picker: left-click Flask / Elixir / Food / Weapon to use something
+-- from your bags, or Buffs to cast one of your own class buffs.
+-- Using items and casting spells needs Blizzard's secure buttons, which
+-- can't be set up in combat, so the picker only opens out of combat.
+-- ---------------------------------------------------------------------
+
+-- Weapon enhancement items (sharpening stones, weightstones, oils, poisons).
+local WEAPON_ITEMS = ToSet({
+    2862, 2863, 2871, 7964, 12404, 18262, 23122,        -- sharpening stones
+    3239, 3240, 3241, 7965, 12643,                      -- weightstones
+    20744, 20746, 20750, 20749, 23123,                  -- wizard oils
+    20745, 20747, 20748,                                -- mana oils
+    3824, 3829,                                         -- shadow / frost oil
+    6947, 6949, 6950, 8926, 8927, 8928,                 -- instant poison
+    2892, 2893, 8984, 8985, 20844,                      -- deadly poison
+    3775, 3776,                                         -- crippling poison
+    5237, 6951, 9186,                                   -- mind-numbing poison
+    10918, 10920, 10921, 10922,                         -- wound poison
+    23528, 23529, 28420, 28421, 22521, 22522,           -- TBC stones / oils
+})
+
+-- Buff foods, used when the tooltip check can't tell (item not cached).
+local FOOD_ITEMS = ToSet({
+    13931, 13928, 18254, 21023, 20452, 13935, 13934, 12218, 12216, 13927,
+    13929, 18045, 21217, 3728, 21072, 12210, 12215, 12213, 12214, 12212,
+    13851, 6038, 4457, 3729, 3726, 3727, 5527, 3666, 3664, 1017, 3663,
+    3665, 3662, 5479, 5480, 2683, 2684, 2687, 2680, 724, 5476, 3220,
+    2888, 5525, 5474, 5477, 5472, 12209, 12224, 17222, 7228, 6888, 6890,
+})
+
+local GetContainerNumSlotsCompat = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
+local function ContainerItem(bag, slot)
+    if C_Container and C_Container.GetContainerItemInfo then
+        local info = SafeCall(C_Container.GetContainerItemInfo, bag, slot)
+        if type(info) == "table" then
+            return info.itemID, info.iconFileID, info.stackCount, info.hyperlink
+        end
+        return nil
+    end
+    if GetContainerItemInfo then
+        local icon, count, _, _, _, _, link, _, _, itemID = SafeCall(GetContainerItemInfo, bag, slot)
+        if not itemID and link then itemID = tonumber(link:match("item:(%d+)")) end
+        return itemID, icon, count, link
+    end
+end
+
+local function ItemSpellID(itemID)
+    local fn = (C_Item and C_Item.GetItemSpell) or GetItemSpell
+    if not fn then return nil end
+    local spellName, spellID = SafeCall(fn, itemID)
+    return spellID, spellName
+end
+
+-- Tooltip text of a bag item, lower-cased, for the Well Fed check.
+local scanTip
+local function BagItemTooltipText(bag, slot)
+    if C_TooltipInfo and C_TooltipInfo.GetBagItem then
+        local data = SafeCall(C_TooltipInfo.GetBagItem, bag, slot)
+        if type(data) == "table" and data.lines then
+            local parts = {}
+            for _, line in ipairs(data.lines) do
+                if line.leftText then parts[#parts + 1] = line.leftText end
+            end
+            return string.lower(table.concat(parts, "\n"))
+        end
+    end
+    if not scanTip then
+        scanTip = CreateFrame("GameTooltip", "RaidSmartScanTooltip", UIParent, "GameTooltipTemplate")
+    end
+    scanTip:SetOwner(UIParent, "ANCHOR_NONE")
+    scanTip:ClearLines()
+    SafeCall(scanTip.SetBagItem, scanTip, bag, slot)
+    local parts = {}
+    for i = 1, scanTip:NumLines() do
+        local fs = GetGlobal("RaidSmartScanTooltipTextLeft" .. i)
+        local text = fs and fs:GetText()
+        if text then parts[#parts + 1] = text end
+    end
+    scanTip:Hide()
+    return string.lower(table.concat(parts, "\n"))
+end
+
+local itemKindCache = {}
+local function ItemKind(itemID, bag, slot)
+    local cached = itemKindCache[itemID]
+    if cached ~= nil then return cached or nil end
+    local kind
+    if WEAPON_ITEMS[itemID] then
+        kind = "weapon"
+    else
+        local spellID, spellName = ItemSpellID(itemID)
+        if spellID and FLASK_SPELLS[spellID] then
+            kind = "flask"
+        elseif spellID and ELIXIR_SPELLS[spellID] then
+            kind = "elixir"
+        elseif spellName and HasWord(spellName, FLASK_WORDS) then
+            kind = "flask"
+        elseif spellName and HasWord(spellName, ELIXIR_WORDS) then
+            kind = "elixir"
+        elseif FOOD_ITEMS[itemID] then
+            kind = "food"
+        elseif GetItemClassID(itemID) == 0 then
+            -- Consumable: buff food says "well fed" in its tooltip.
+            local text = BagItemTooltipText(bag, slot)
+            if text ~= "" then
+                for name in pairs(WELL_FED_NAMES) do
+                    if string.find(text, string.lower(name), 1, true) then kind = "food" break end
+                end
+            else
+                return nil -- tooltip not ready yet; don't cache
+            end
+        end
+    end
+    itemKindCache[itemID] = kind or false
+    return kind
+end
+
+local function ItemDisplayName(itemID, link)
+    local fn = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    local name = fn and SafeCall(fn, itemID)
+    if name then return name end
+    return link and link:match("%[(.-)%]") or ("item:" .. itemID)
+end
+
+-- Items of one kind in the bags: { itemID, icon, count, name }, by name.
+local function FindBagItems(kind)
+    local found, order = {}, {}
+    for bag = 0, (NUM_BAG_SLOTS or 4) do
+        local slots = tonumber(SafeCall(GetContainerNumSlotsCompat, bag)) or 0
+        for slot = 1, slots do
+            local itemID, icon, count, link = ContainerItem(bag, slot)
+            if itemID and ItemKind(itemID, bag, slot) == kind then
+                local entry = found[itemID]
+                if not entry then
+                    entry = { itemID = itemID, icon = icon, count = 0, name = ItemDisplayName(itemID, link) }
+                    found[itemID] = entry
+                    order[#order + 1] = entry
+                end
+                entry.count = entry.count + (count or 1)
+            end
+        end
+    end
+    table.sort(order, function(a, b) return a.name < b.name end)
+    return order
+end
+
+-- Your own class buffs that you know: { spellID, name, icon }.
+local function FindCastableBuffs()
+    local _, class = UnitClass("player")
+    local list = {}
+    for _, buff in ipairs(RAID_BUFFS) do
+        if buff.class == class then
+            for _, id in ipairs(buff.spells) do
+                local known = (IsPlayerSpell and SafeCall(IsPlayerSpell, id))
+                    or (IsSpellKnown and SafeCall(IsSpellKnown, id))
+                if known then
+                    local name, icon = GetSpellNameAndIcon(id)
+                    name = name or SPELL_NAMES[id]
+                    if name then list[#list + 1] = { spellID = id, name = name, icon = icon or buff.icon } end
+                end
+            end
+        end
+    end
+    return list
+end
+
+local picker = CreateCompatFrame("Frame", "RaidSmartPicker", UIParent)
+picker:SetFrameStrata("DIALOG")
+picker:SetClampedToScreen(true)
+picker:EnableMouse(true)
+picker:Hide()
+do
+    local bg = picker:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(picker)
+    SetSolidColor(bg, 0, 0, 0, 0.85)
+    if picker.SetBackdrop then
+        picker:SetBackdrop({
+            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+            edgeSize = 12,
+            insets = { left = 3, right = 3, top = 3, bottom = 3 },
+        })
+        picker:SetBackdropBorderColor(0.6, 0.6, 0.6, 1)
+    end
+end
+local pickerTitle = picker:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+pickerTitle:SetPoint("TOPLEFT", 8, -8)
+local pickerHint = picker:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+pickerHint:SetJustifyH("LEFT")
+
+local PICKER_ROW = 22
+local pickerRows = {}
+
+local function UseOnKeyDown()
+    local v = GetCVar and SafeCall(GetCVar, "ActionButtonUseKeyDown")
+    return v == "1"
+end
+
+local function GetPickerRow(i)
+    local row = pickerRows[i]
+    if row then return row end
+    row = CreateFrame("Button", "RaidSmartPickerRow" .. i, picker, "SecureActionButtonTemplate")
+    row:SetHeight(PICKER_ROW)
+    row:RegisterForClicks("AnyUp", "AnyDown")
+    local hl = row:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints(row)
+    SetSolidColor(hl, 1, 1, 1, 0.15)
+    row.icon = row:CreateTexture(nil, "ARTWORK")
+    row.icon:SetSize(18, 18)
+    row.icon:SetPoint("LEFT", 2, 0)
+    row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.text:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
+    row.text:SetJustifyH("LEFT")
+    row.count = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    row.count:SetPoint("RIGHT", -4, 0)
+    -- Close once the item / spell has gone off (on the press or release,
+    -- whichever the game uses for actions).
+    row:HookScript("PostClick", function(_, _, down)
+        if (down and true or false) == UseOnKeyDown() and not InCombatLockdown() then
+            picker:Hide()
+        end
+    end)
+    pickerRows[i] = row
+    return row
+end
+
+local function ClearRowAttributes(row)
+    for _, attr in ipairs({ "type", "type1", "type2", "item", "spell", "unit", "macrotext", "macrotext1", "macrotext2" }) do
+        row:SetAttribute(attr, nil)
+    end
+end
+
+local pickerKind
+local function ShowPicker(kind, anchor)
+    if InCombatLockdown() then
+        Chat(L.MSG_IN_COMBAT)
+        return
+    end
+    if picker:IsShown() and pickerKind == kind then
+        picker:Hide()
+        return
+    end
+
+    local entries
+    if kind == "buffs" then
+        entries = FindCastableBuffs()
+    else
+        entries = FindBagItems(kind)
+    end
+    if #entries == 0 then
+        picker:Hide()
+        Chat(L["MSG_NONE_" .. string.upper(kind)])
+        return
+    end
+
+    pickerKind = kind
+    pickerTitle:SetText(ICON_INFO[kind].name)
+    local offHand = kind == "weapon" and IsWeaponItem(17)
+    local width = math.max(160, (pickerTitle:GetStringWidth() or 0) + 16)
+    local top = -28
+    for i, e in ipairs(entries) do
+        local row = GetPickerRow(i)
+        ClearRowAttributes(row)
+        if kind == "buffs" then
+            row:SetAttribute("type", "spell")
+            row:SetAttribute("spell", e.name)
+            row:SetAttribute("unit", "player")
+            row.count:SetText("")
+        elseif kind == "weapon" then
+            -- Left-click: main hand. Right-click: off-hand (if it's a weapon).
+            row:SetAttribute("type1", "macro")
+            row:SetAttribute("macrotext1", "/use item:" .. e.itemID .. "\n/use 16")
+            if offHand then
+                row:SetAttribute("type2", "macro")
+                row:SetAttribute("macrotext2", "/use item:" .. e.itemID .. "\n/use 17")
+            end
+            row.count:SetText(e.count)
+        else
+            row:SetAttribute("type", "item")
+            row:SetAttribute("item", "item:" .. e.itemID)
+            row.count:SetText(e.count)
+        end
+        row.icon:SetTexture(e.icon)
+        row.text:SetText(e.name)
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", picker, "TOPLEFT", 6, top - (i - 1) * PICKER_ROW)
+        row:SetPoint("RIGHT", picker, "RIGHT", -6, 0)
+        width = math.max(width, 18 + 6 + (row.text:GetStringWidth() or 0) + 40 + 12)
+        row:Show()
+    end
+    for i = #entries + 1, #pickerRows do
+        ClearRowAttributes(pickerRows[i])
+        pickerRows[i]:Hide()
+    end
+
+    local height = 36 + #entries * PICKER_ROW
+    if offHand then
+        pickerHint:SetText(L.PICKER_WEAPON_HINT)
+        pickerHint:ClearAllPoints()
+        pickerHint:SetPoint("TOPLEFT", picker, "TOPLEFT", 8, top - #entries * PICKER_ROW - 4)
+        pickerHint:SetWidth(width - 16)
+        pickerHint:Show()
+        height = height + (pickerHint:GetStringHeight() or 12) + 6
+    else
+        pickerHint:Hide()
+    end
+    picker:SetSize(width, height)
+    picker:ClearAllPoints()
+    picker:SetPoint("BOTTOM", anchor, "TOP", 0, LabelSpace() + 4)
+    picker:Show()
+end
+
+local function RefreshOpenPicker()
+    if picker:IsShown() and not InCombatLockdown() and pickerKind then
+        local kind, anchor = pickerKind, icons[pickerKind]
+        pickerKind = nil
+        ShowPicker(kind, anchor)
+    end
+end
+
+if UISpecialFrames then table.insert(UISpecialFrames, "RaidSmartPicker") end
+
+-- Clicks and tooltips on the icons.
+local CLICKABLE = { flask = true, elixir = true, food = true, weapon = true, buffs = true }
+for key in pairs(CLICKABLE) do
+    local b = icons[key]
+    b:EnableMouse(true)
+    b:RegisterForClicks("LeftButtonUp")
+    b:SetScript("OnClick", function(self, button)
+        if button ~= "LeftButton" or self.dragging then return end
+        buffList:Hide()
+        ShowPicker(key, self)
+    end)
+    if key ~= "buffs" then
+        b:SetScript("OnEnter", function(self)
+            if picker:IsShown() then return end
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:SetText(ICON_INFO[key].name)
+            GameTooltip:AddLine(L.TOOLTIP_CLICK_USE, 1, 1, 1, true)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    end
+end
+
+-- The Buffs hover list stays out of the way while the picker is open.
+buffIcon:SetScript("OnEnter", function(self)
+    if picker:IsShown() then return end
+    RefreshBuffList()
+    buffList:ClearAllPoints()
+    buffList:SetPoint("BOTTOMRIGHT", self, "TOPRIGHT", 0, LabelSpace() + 4)
+    buffList:Show()
+end)
+
+-- ---------------------------------------------------------------------
+-- Automatic repair at a vendor (repairs every item). Can ask first with
+-- a popup. If SimpleAmmoCount is also asking about repairing a thrown
+-- weapon, RaidSmart waits so its question shows up below that one.
+-- ---------------------------------------------------------------------
+
+local function FormatMoney(copper)
+    copper = math.max(0, math.floor(tonumber(copper) or 0))
+    if GetCoinTextureString then
+        local text = SafeCall(GetCoinTextureString, copper)
+        if text then return text end
+    end
+    local gold = math.floor(copper / 10000)
+    local silver = math.floor(copper % 10000 / 100)
+    return string.format("%dg %ds %dc", gold, silver, copper % 100)
+end
+
+local function IsSimpleAmmoCountLoaded()
+    local fn = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+    return fn and SafeCall(fn, "SimpleAmmoCount") and true or false
+end
+
+local merchantOpen = false
+
+local function RepairCost()
+    local cost, canRepair = SafeCall(GetRepairAllCost)
+    return tonumber(cost) or 0, canRepair
+end
+
+local function DoRepairAll()
+    if not merchantOpen then return end
+    local cost, canRepair = RepairCost()
+    if not canRepair or cost <= 0 then return end
+    if (tonumber(SafeCall(GetMoney)) or 0) < cost then
+        Chat(string.format(L.MSG_REPAIR_NO_MONEY, FormatMoney(cost)))
+        return
+    end
+    SafeCall(RepairAllItems)
+    Chat(string.format(L.MSG_REPAIRED, FormatMoney(cost)))
+end
+
+local POPUP = "RAIDSMART_REPAIR_ALL"
+StaticPopupDialogs = StaticPopupDialogs or {}
+StaticPopupDialogs[POPUP] = {
+    text = L.REPAIR_POPUP,
+    button1 = L.REPAIR_BUTTON,
+    button2 = CANCEL or "Cancel",
+    OnAccept = function() DoRepairAll() end,
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+}
+
+local function FindOurPopup()
+    if StaticPopup_FindVisible then
+        return StaticPopup_FindVisible(POPUP)
+    end
+    for i = 1, (STATICPOPUP_NUMDIALOGS or 4) do
+        local f = GetGlobal("StaticPopup" .. i)
+        if f and f:IsShown() and f.which == POPUP then return f end
+    end
+end
+
+-- A visible SimpleAmmoCount question, either a standard popup (its
+-- "which" names the addon) or the addon's own popup frame.
+local sacFrames
+local function FindSimpleAmmoCountPopup()
+    for i = 1, (STATICPOPUP_NUMDIALOGS or 4) do
+        local f = GetGlobal("StaticPopup" .. i)
+        if f and f:IsShown() and type(f.which) == "string"
+            and (f.which:upper():find("SIMPLEAMMOCOUNT", 1, true) or f.which:upper():find("^SAC_")) then
+            return f, true
+        end
+    end
+    if not sacFrames then
+        sacFrames = {}
+        for name, obj in pairs(_G) do
+            if type(name) == "string" and name:find("^SimpleAmmoCount") and type(obj) == "table"
+                and type(obj.IsShown) == "function" then
+                local lower = name:lower()
+                if lower:find("popup", 1, true) or lower:find("repair", 1, true) or lower:find("confirm", 1, true) then
+                    sacFrames[#sacFrames + 1] = obj
+                end
+            end
+        end
+    end
+    for _, f in ipairs(sacFrames) do
+        if f:IsShown() then return f, false end
+    end
+end
+
+-- Keeps RaidSmart's question below SimpleAmmoCount's for a few seconds
+-- after it appears, in case SimpleAmmoCount asks a little later.
+local watch = CreateFrame("Frame")
+watch:Hide()
+watch:SetScript("OnUpdate", function(self, elapsed)
+    self.t = self.t - elapsed
+    local ours = FindOurPopup()
+    if not ours or self.t <= 0 then
+        self:Hide()
+        return
+    end
+    local sac, isStandard = FindSimpleAmmoCountPopup()
+    if not sac then return end
+    if isStandard then
+        -- Standard popups stack in the order they were shown. If ours
+        -- came first, show it again so it moves below SimpleAmmoCount's.
+        if not self.reordered and ours:GetTop() and sac:GetTop() and ours:GetTop() > sac:GetTop() then
+            self.reordered = true
+            local text = self.text
+            StaticPopup_Hide(POPUP)
+            StaticPopup_Show(POPUP, text)
+        end
+    else
+        ours:ClearAllPoints()
+        ours:SetPoint("TOP", sac, "BOTTOM", 0, -8)
+    end
+end)
+
+local function RunAutoRepair()
+    if not (db and db.repair.enabled) or not merchantOpen then return end
+    local cost, canRepair = RepairCost()
+    if not canRepair or cost <= 0 then return end
+    local limit = (tonumber(db.repair.limit) or 0) * 10000
+    if limit > 0 and cost > limit then
+        Chat(string.format(L.MSG_REPAIR_OVER_LIMIT, FormatMoney(cost), FormatMoney(limit)))
+        return
+    end
+    if (tonumber(SafeCall(GetMoney)) or 0) < cost then
+        Chat(string.format(L.MSG_REPAIR_NO_MONEY, FormatMoney(cost)))
+        return
+    end
+    if db.repair.ask then
+        local text = FormatMoney(cost)
+        StaticPopup_Show(POPUP, text)
+        watch.t, watch.text, watch.reordered = 4, text, false
+        watch:Show()
+    else
+        DoRepairAll()
+    end
+end
+
+-- Short wait after the vendor opens, longer with SimpleAmmoCount
+-- installed so its thrown-weapon question (and repair) comes first.
+local repairDelay = CreateFrame("Frame")
+repairDelay:Hide()
+repairDelay:SetScript("OnUpdate", function(self, elapsed)
+    self.t = self.t - elapsed
+    if self.t <= 0 then
+        self:Hide()
+        RunAutoRepair()
+    end
+end)
+
+local function OnMerchantShow()
+    merchantOpen = true
+    if not (db and db.repair.enabled) then return end
+    if not SafeCall(CanMerchantRepair) then return end
+    repairDelay.t = IsSimpleAmmoCountLoaded() and 1.0 or 0.3
+    repairDelay:Show()
+end
+
+local function OnMerchantClosed()
+    merchantOpen = false
+    repairDelay:Hide()
+    watch:Hide()
+    if StaticPopup_Hide then StaticPopup_Hide(POPUP) end
+end
 
 -- ---------------------------------------------------------------------
 -- Main update
@@ -993,7 +1537,7 @@ local function ApplyLockState()
     moverText:SetShown(unlocked and not independent)
     for _, key in ipairs(ORDER) do
         local b = icons[key]
-        if key ~= "buffs" then b:EnableMouse(unlocked) end
+        if not CLICKABLE[key] then b:EnableMouse(unlocked) end
         b.moverBg:SetShown(unlocked and independent)
     end
     UpdateDisplay()
@@ -1043,7 +1587,8 @@ end
 local generalTab = CreateTabContentFrame()
 local trackingTab = CreateTabContentFrame()
 local raidTab = CreateTabContentFrame()
-local tabFrames = { generalTab, trackingTab, raidTab }
+local repairTab = CreateTabContentFrame()
+local tabFrames = { generalTab, trackingTab, raidTab, repairTab }
 local tabButtons = {}
 
 local function SelectTab(index)
@@ -1132,7 +1677,7 @@ local refreshers = {}
 local function AddRefresher(fn) refreshers[#refreshers + 1] = fn end
 
 local function BuildTabButtons()
-    local labels = { L.TAB_GENERAL, L.TAB_TRACKING, L.TAB_RAIDBUFFS }
+    local labels = { L.TAB_GENERAL, L.TAB_TRACKING, L.TAB_RAIDBUFFS, L.TAB_REPAIR }
     local prev
     for i, label in ipairs(labels) do
         local btn = CreateFrame("Button", nil, optionsPanel, "UIPanelButtonTemplate")
@@ -1345,6 +1890,36 @@ local function BuildRaidBuffsTab()
     end)
 end
 
+local function BuildRepairTab()
+    local f = repairTab
+
+    local enable = MakeCheck(f, L.OPT_REPAIR_ENABLE, "TOPLEFT", f, "TOPLEFT", 16, -8, function(v)
+        db.repair.enabled = v
+    end)
+    local ask = MakeCheck(f, L.OPT_REPAIR_ASK, "TOPLEFT", enable, "BOTTOMLEFT", 0, 2, function(v)
+        db.repair.ask = v
+    end)
+    local limit = MakeSlider(f, L.OPT_REPAIR_LIMIT, 0, 200, 240, "TOPLEFT", ask, "BOTTOMLEFT", 6, -24,
+        function(v)
+            if v == 0 then return L.OPT_REPAIR_LIMIT_OFF end
+            return string.format(L.OPT_REPAIR_LIMIT_VALUE, v)
+        end,
+        function() return db.repair.limit end,
+        function(v) db.repair.limit = v end)
+
+    local hint = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    hint:SetPoint("TOPLEFT", limit, "BOTTOMLEFT", -6, -30)
+    hint:SetWidth(PANEL_WIDTH - 48)
+    hint:SetJustifyH("LEFT")
+    hint:SetText(L.OPT_REPAIR_HINT)
+
+    AddRefresher(function()
+        enable:SetChecked(db.repair.enabled)
+        ask:SetChecked(db.repair.ask)
+        limit.Refresh()
+    end)
+end
+
 local function SkinOptionsPanel()
     optionsPanel:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
     optionsPanel:SetFrameStrata("DIALOG")
@@ -1457,6 +2032,10 @@ SafeRegister("RAID_ROSTER_UPDATE")
 SafeRegister("PARTY_MEMBERS_CHANGED")
 SafeRegister("ZONE_CHANGED_NEW_AREA")
 SafeRegister("SPELLS_CHANGED")
+SafeRegister("MERCHANT_SHOW")
+SafeRegister("MERCHANT_CLOSED")
+SafeRegister("PLAYER_REGEN_DISABLED")
+SafeRegister("BAG_UPDATE_DELAYED")
 
 events:SetScript("OnEvent", function(_, event, arg1)
     if event == "ADDON_LOADED" then
@@ -1471,6 +2050,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
         BuildGeneralTab()
         BuildTrackingTab()
         BuildRaidBuffsTab()
+        BuildRepairTab()
         SkinOptionsPanel()
         SelectTab(1)
 
@@ -1490,6 +2070,15 @@ events:SetScript("OnEvent", function(_, event, arg1)
         ScanDurability()
     elseif event == "GROUP_ROSTER_UPDATE" or event == "RAID_ROSTER_UPDATE" or event == "PARTY_MEMBERS_CHANGED" then
         ScanGroup()
+    elseif event == "MERCHANT_SHOW" then
+        OnMerchantShow()
+    elseif event == "MERCHANT_CLOSED" then
+        OnMerchantClosed()
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        -- Secure buttons can't change in combat, so close the picker now.
+        picker:Hide()
+    elseif event == "BAG_UPDATE_DELAYED" then
+        RefreshOpenPicker()
     elseif event == "PLAYER_ENTERING_WORLD" then
         ScanAuras()
         ScanDurability()

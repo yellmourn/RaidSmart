@@ -6,7 +6,7 @@
     raid buff that someone in your group could give you.
 
     Slash commands:
-        /raidsmart, /rsm         - toggle the options window
+        /raidsmart, /rs, /rsm    - toggle the options window
         /raidsmart lock          - lock the icons in place
         /raidsmart unlock        - unlock the icons so they can be dragged
         /raidsmart reset         - move the icons back to the screen center
@@ -1401,6 +1401,7 @@ end
 
 SLASH_RAIDSMART1 = "/raidsmart"
 SLASH_RAIDSMART2 = "/rsm"
+SLASH_RAIDSMART3 = "/rs"
 SlashCmdList["RAIDSMART"] = function(msg)
     local cmd = string.lower(msg or ""):match("^%s*(%S*)") or ""
     if not db then return end

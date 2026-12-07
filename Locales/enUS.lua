@@ -35,7 +35,7 @@ L.MSG_LOCKED = "icons locked."
 L.MSG_UNLOCKED = "icons unlocked, drag them to reposition."
 L.MSG_RESET = "position reset."
 L.MSG_BUFF_LIST = "your current buffs (name - spell ID):"
-L.MSG_HELP = "commands: /raidsmart (options), /raidsmart lock, /raidsmart unlock, /raidsmart reset, /raidsmart buffs"
+L.MSG_HELP = "commands: /raidsmart or /rs (options), /raidsmart lock, /raidsmart unlock, /raidsmart reset, /raidsmart buffs"
 
 -- Options window
 L.OPTIONS_TITLE = "RaidSmart Options"

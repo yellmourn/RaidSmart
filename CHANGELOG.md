@@ -6,5 +6,5 @@
 - Options for which icons to track, low-time warnings, durability percentage, and showing icons always, in dungeons and raids, in raids only, or in dungeons only.
 - Labels sit above the icons.
 - Icons can be moved as a group (the row closes up around hidden icons) or each on its own (each icon keeps its spot).
-- Minimap button and DataBroker support (Titan Panel, Arcana, etc.) to open the options.
+- Minimap button and DataBroker support (Titan Panel, Arcana, etc.) to open the options. /raidsmart or /rs also opens them.
 - New RaidSmart icon in the addon list, minimap button and broker bars.

@@ -1418,11 +1418,27 @@ local function RunAutoRepair(lastTry)
     end
 end
 
--- After the vendor opens: without SimpleAmmoCount, go after a short
--- moment. With it, wait until its Thrown weapon question is up (or until
--- it has had time to ask, about 1.7 seconds) so ours shows below it.
+-- True when SimpleAmmoCount is about to ask its Thrown weapon question:
+-- its option is on and an equipped Thrown weapon is damaged.
+local function SimpleAmmoCountWillAsk()
+    if not IsSimpleAmmoCountLoaded() then return false end
+    local sacDB = GetGlobal("SimpleAmmoCountDB")
+    if not (type(sacDB) == "table" and sacDB.thrownRepairEnabled) then return false end
+    local itemID = GetInventoryItemID("player", 18)
+    if not itemID then return false end
+    local fn = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    local _, _, _, _, _, classID, subclassID = SafeCall(fn, itemID)
+    if classID ~= 2 or subclassID ~= 16 then return false end -- 16 = Thrown
+    local current, maximum = SafeCall(GetInventoryItemDurability, 18)
+    current, maximum = tonumber(current), tonumber(maximum)
+    return current and maximum and maximum > 0 and current < maximum or false
+end
+
+-- After the vendor opens, ask right away. If SimpleAmmoCount is about to
+-- ask about the Thrown weapon, wait for its question (it comes a moment
+-- later) so ours shows below it; give up waiting after 1.7 seconds.
 local SAC_WAIT = 1.7
-local REPAIR_TRIES = 6
+local REPAIR_TRIES = 10
 local repairDelay = CreateFrame("Frame")
 repairDelay:Hide()
 repairDelay:SetScript("OnUpdate", function(self, elapsed)
@@ -1435,7 +1451,7 @@ repairDelay:SetScript("OnUpdate", function(self, elapsed)
     if self.elapsed < self.next then return end
     self.tries = self.tries + 1
     if RunAutoRepair(self.tries >= REPAIR_TRIES) == false then
-        self.next = self.elapsed + 0.25
+        self.next = self.elapsed + 0.1
     else
         self:Hide()
     end
@@ -1445,8 +1461,8 @@ local function OnMerchantShow()
     merchantOpen = true
     if not (db and db.repair.enabled) then return end
     repairDelay.elapsed, repairDelay.tries = 0, 0
-    repairDelay.waitForSac = IsSimpleAmmoCountLoaded()
-    repairDelay.next = 0.3
+    repairDelay.waitForSac = SimpleAmmoCountWillAsk()
+    repairDelay.next = 0
     repairDelay:Show()
 end
 

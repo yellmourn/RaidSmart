@@ -3,7 +3,7 @@
 ## Notes: Raid awareness icons: shows when you're missing a flask, elixir, Well Fed, weapon enhancement or raid buffs, when they're running low, and when your durability is low.
 ## Author: Yellmourn
 ## Version: 1.60.1
-## IconTexture: Interface\Icons\INV_Misc_Head_Dragon_Bronze
+## IconTexture: Interface\AddOns\RaidSmart\Icon
 ## SavedVariables: RaidSmartDB
 
 # Interface 16001 = WoW: Forever Beta (client version 1.60.1). Install

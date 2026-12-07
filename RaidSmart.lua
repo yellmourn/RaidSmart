@@ -142,6 +142,7 @@ local ICON_ELIXIR = 134731   -- Greater Arcane Elixir
 local ICON_FOOD = 133943     -- inv_misc_food_01
 local ICON_REPAIR = 132281   -- ability_repair
 local ICON_BUFFS = 134156    -- Tiny Bronze Whelpling
+local ICON_ADDON = "Interface\\AddOns\\RaidSmart\\Icon" -- RaidSmart emblem (addon list, minimap, broker)
 
 local function ToSet(list)
     local set = {}
@@ -725,7 +726,7 @@ if ldb then
         type = "data source",
         text = "RaidSmart",
         label = "RaidSmart",
-        icon = ICON_BUFFS,
+        icon = ICON_ADDON,
         OnClick = function() ToggleOptions() end,
         OnTooltipShow = function(tooltip)
             tooltip:AddLine("RaidSmart")
@@ -1363,7 +1364,7 @@ local function SkinOptionsPanel()
     local titleIcon = optionsPanel:CreateTexture(nil, "ARTWORK")
     titleIcon:SetSize(20, 20)
     titleIcon:SetPoint("LEFT", title, "RIGHT", 6, 0)
-    titleIcon:SetTexture(ICON_BUFFS)
+    titleIcon:SetTexture(ICON_ADDON)
 
     local closeBtn = CreateFrame("Button", nil, optionsPanel, "UIPanelCloseButton")
     closeBtn:SetPoint("TOPRIGHT", -5, -5)

@@ -12,7 +12,7 @@
 ## Notes-zhCN: 当你需要修理、进食、使用合剂、药剂或武器强化，或缺少队伍可提供的团队增益时，显示一排小图标。
 ## Notes-zhTW: 當你需要修理、進食、使用精煉藥水、藥劑或武器強化，或缺少隊伍可提供的團隊增益時，顯示一排小圖示。
 ## Author: Yellmourn
-## Version: 1.60.1
+## Version: 1.60.1a
 ## IconTexture: Interface\AddOns\RaidSmart\Icon
 ## SavedVariables: RaidSmartDB
 

@@ -3,7 +3,7 @@
 ## 1.60.1a
 - Now for WoW: Forever only.
 - Left-click Flask, Elixir, Food or Weapon to pick one from your bags. Left-click Buffs to cast one of your own buffs.
-- Optional automatic repair of all items at a vendor, with a gold limit and an optional popup to ask first.
+- Optional automatic repair of all items at a vendor, with a gold limit and an optional popup to ask first. The popup shows below SimpleAmmoCount's Thrown weapon question.
 - Added translations: Deutsch, Français, Español (España and México), Português, Italiano, Русский, 한국어, 简体中文 and 繁體中文.
 
 ## 1.60.1

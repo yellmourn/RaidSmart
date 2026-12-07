@@ -1248,7 +1248,17 @@ for key in pairs(CLICKABLE) do
     end)
 end
 
--- The Buffs hover list stays out of the way while the picker is open.
+-- The Buffs hover list stays out of the way while the picker is open:
+-- it closes as soon as the Buffs icon is pressed, and can't come back
+-- until the picker is closed.
+buffIcon:HookScript("OnMouseDown", function() buffList:Hide() end)
+picker:HookScript("OnShow", function() buffList:Hide() end)
+buffList:HookScript("OnShow", function(self)
+    if picker:IsShown() then self:Hide() end
+end)
+buffList:HookScript("OnUpdate", function(self)
+    if picker:IsShown() then self:Hide() end
+end)
 buffIcon:SetScript("OnEnter", function(self)
     if picker:IsShown() then return end
     RefreshBuffList()

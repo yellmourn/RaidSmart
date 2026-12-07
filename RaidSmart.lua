@@ -530,6 +530,7 @@ local auraState = {}       -- flask/elixir/food -> { name, icon, expiration }
 local raidBuffState = {}   -- buff key -> { name, icon, expiration }
 local durabilityPct        -- nil when nothing has durability
 local groupClasses = {}    -- CLASS -> count
+local isSolo = true        -- not in a party or raid
 local missingRaidBuffs = 0
 
 local function FormatTime(seconds)
@@ -608,6 +609,21 @@ local function ScanGroup()
         AddUnitClass("player")
         for i = 1, 4 do AddUnitClass("party" .. i) end
     end
+    local members = (GetNumGroupMembers and GetNumGroupMembers())
+        or (GetNumPartyMembers and GetNumPartyMembers()) or 0
+    isSolo = not inRaid and members == 0
+end
+
+-- True if the player knows any rank of the buff's spells. If the client
+-- has no way to check, the buff is assumed known.
+local function PlayerKnowsBuff(buff)
+    local check = IsPlayerSpell or IsSpellKnown
+    if not check then return true end
+    for _, id in ipairs(buff.spells) do
+        if SafeCall(check, id) then return true end
+        if IsSpellKnown and SafeCall(IsSpellKnown, id) then return true end
+    end
+    return false
 end
 
 -- Builds the list shown in the hover window and counts what is missing.
@@ -616,7 +632,11 @@ local function GetRaidBuffRows()
     local paladins = groupClasses.PALADIN or 0
     local blessingsWanted, blessingsHave = 0, 0
     for _, buff in ipairs(RAID_BUFFS) do
-        if db.raidBuffs[buff.key] and (groupClasses[buff.class] or 0) > 0 then
+        -- Solo, only your own buffs count, and only the ones you've
+        -- learned (e.g. no Trueshot Aura on a hunter without the talent).
+        -- In a party or raid every buff a class could give is listed.
+        if db.raidBuffs[buff.key] and (groupClasses[buff.class] or 0) > 0
+            and (not isSolo or PlayerKnowsBuff(buff)) then
             local have = raidBuffState[buff.key]
             rows[#rows + 1] = { buff = buff, have = have }
             if buff.blessing then
@@ -1423,6 +1443,7 @@ SafeRegister("GROUP_ROSTER_UPDATE")
 SafeRegister("RAID_ROSTER_UPDATE")
 SafeRegister("PARTY_MEMBERS_CHANGED")
 SafeRegister("ZONE_CHANGED_NEW_AREA")
+SafeRegister("SPELLS_CHANGED")
 
 events:SetScript("OnEvent", function(_, event, arg1)
     if event == "ADDON_LOADED" then

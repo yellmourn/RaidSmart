@@ -82,7 +82,7 @@ L.OPT_FLASK_COVERS_ELIXIR = "A flask also counts as an elixir"
 L.OPT_TRACK_RAIDBUFFS = "Track missing raid buffs"
 L.OPT_RAIDBUFFS_ALWAYS = "Always show the Buffs icon (even when nothing is missing)"
 L.OPT_RAIDBUFFS_LIST = "Buffs to check for:"
-L.OPT_RAIDBUFFS_HINT = "A buff is only expected when someone of the class that gives it is in your group (or it's you). Paladin blessings: you're expected to have one blessing per Paladin in the group, up to the blessings ticked above. Hover over the Buffs icon to see what you have and what's missing."
+L.OPT_RAIDBUFFS_HINT = "A buff is only expected when someone of the class that gives it is in your group. When you're solo, only buffs you know yourself are listed. Paladin blessings: you're expected to have one blessing per Paladin in the group, up to the blessings ticked above. Hover over the Buffs icon to see what you have and what's missing."
 
 -- Raid buff display names
 L.BUFF_MOTW = "Mark of the Wild / Gift of the Wild"

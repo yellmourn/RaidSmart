@@ -1,49 +1,39 @@
--- RaidSmart localization: English (default).
--- Every key used by the addon is defined here. A key missing from a
--- translation falls back to the English text below.
+-- RaidSmart localization: English (default, also used for enGB).
+-- Every key is defined here; the other files replace these values when
+-- the game client uses their language.
 
 local _, ns = ...
 ns.L = ns.L or {}
 local L = ns.L
 
--- Icon labels
 L.LABEL_WEAPON = "WEAPON"
 L.LABEL_FLASK = "FLASK"
 L.LABEL_ELIXIR = "ELIXIR"
 L.LABEL_FOOD = "FOOD"
 L.LABEL_REPAIR = "REPAIR"
 L.LABEL_BUFFS = "BUFFS"
-
--- Names used in tooltips / options
 L.NAME_WEAPON = "Weapon Enhancement"
 L.NAME_FLASK = "Flask"
 L.NAME_ELIXIR = "Elixir"
 L.NAME_FOOD = "Well Fed"
 L.NAME_REPAIR = "Durability"
 L.NAME_BUFFS = "Raid Buffs"
-
 L.MISSING = "Missing"
 L.ACTIVE = "Active"
 L.NO_WEAPON = "No weapon equipped"
 L.NO_GROUP_BUFFS = "No group buffs available from your group."
-L.ALL_GOOD = "Everything is covered."
-
 L.TOOLTIP_OPEN_OPTIONS = "Click to open or close the options."
 L.TOOLTIP_DRAG = "Drag to move (unlock in the options)."
-
 L.MSG_LOCKED = "icons locked."
 L.MSG_UNLOCKED = "icons unlocked, drag them to reposition."
 L.MSG_RESET = "position reset."
 L.MSG_BUFF_LIST = "your current buffs (name - spell ID):"
 L.MSG_HELP = "commands: /raidsmart or /rs (options), /raidsmart lock, /raidsmart unlock, /raidsmart reset, /raidsmart buffs"
-
--- Options window
 L.OPTIONS_TITLE = "RaidSmart Options"
-L.FOOTER = "Version %s   |   Client: %s"
+L.FOOTER = "Version %s"
 L.TAB_GENERAL = "General"
 L.TAB_TRACKING = "Tracking"
 L.TAB_RAIDBUFFS = "Raid Buffs"
-
 L.OPT_LOCK = "Lock icon position"
 L.OPT_LABELS = "Show labels above icons"
 L.OPT_MINIMAP = "Show minimap button"
@@ -64,7 +54,6 @@ L.OPT_ALIGN_RIGHT = "Right"
 L.OPT_RESET_POS = "Reset Position"
 L.OPT_CURRENT = "Current: %d"
 L.OPT_TIP = "While this window is open, every tracked icon is shown so you can position it. Unlock the icons to drag them. As a group, the row closes the gaps when icons are hidden; on their own, each icon stays where you put it."
-
 L.OPT_TRACK_WEAPON = "Track weapon enhancement"
 L.OPT_TRACK_FLASK = "Track flask"
 L.OPT_TRACK_ELIXIR = "Track elixir"
@@ -78,13 +67,35 @@ L.OPT_DURABILITY_VALUE = "%d%%"
 L.OPT_DURABILITY_AVG = "Use average durability (instead of lowest item)"
 L.OPT_CHECK_OFFHAND = "Also check off-hand weapon"
 L.OPT_FLASK_COVERS_ELIXIR = "A flask also counts as an elixir"
-
 L.OPT_TRACK_RAIDBUFFS = "Track missing raid buffs"
 L.OPT_RAIDBUFFS_ALWAYS = "Always show the Buffs icon (even when nothing is missing)"
 L.OPT_RAIDBUFFS_LIST = "Buffs to check for:"
 L.OPT_RAIDBUFFS_HINT = "A buff is only expected when someone of the class that gives it is in your group. When you're solo, only buffs you know yourself are listed. Paladin blessings: you're expected to have one blessing per Paladin in the group, up to the blessings ticked above. Hover over the Buffs icon to see what you have and what's missing."
 
--- Raid buff display names
+-- Spell names from wowhead.com/forever, used when the game can't supply one.
+L.SPELL = {
+    [1126] = "Mark of the Wild",
+    [21849] = "Gift of the Wild",
+    [19506] = "Trueshot Aura",
+    [1459] = "Arcane Intellect",
+    [23028] = "Arcane Brilliance",
+    [19740] = "Blessing of Might",
+    [25782] = "Greater Blessing of Might",
+    [19742] = "Blessing of Wisdom",
+    [25894] = "Greater Blessing of Wisdom",
+    [20217] = "Blessing of Kings",
+    [25898] = "Greater Blessing of Kings",
+    [1243] = "Power Word: Fortitude",
+    [21562] = "Prayer of Fortitude",
+    [6673] = "Battle Shout",
+    [19705] = "Well Fed",
+}
+
+-- Words that mark a buff as a flask / elixir in this language.
+L.MATCH_FLASK = { "Flask" }
+L.MATCH_ELIXIR = { "Elixir" }
+
+-- Fallback raid buff labels (normally built from the game's spell names).
 L.BUFF_MOTW = "Mark of the Wild / Gift of the Wild"
 L.BUFF_TRUESHOT = "Trueshot Aura"
 L.BUFF_INT = "Arcane Intellect / Arcane Brilliance"
@@ -93,7 +104,3 @@ L.BUFF_WISDOM = "Blessing of Wisdom"
 L.BUFF_KINGS = "Blessing of Kings"
 L.BUFF_FORT = "Power Word: Fortitude / Prayer of Fortitude"
 L.BUFF_SHOUT = "Battle Shout"
-
-L.CLIENT_FOREVER = "WoW: Forever"
-L.CLIENT_ERA = "WoW Classic"
-L.CLIENT_TBC = "Burning Crusade Classic"

@@ -112,27 +112,6 @@ local function ForEachPlayerBuff(fn)
 end
 
 -- ---------------------------------------------------------------------
--- Game client detection (same rules as SimpleAmmoCount)
--- ---------------------------------------------------------------------
-
-local CLIENT_ERA, CLIENT_TBC, CLIENT_FOREVER = "ERA", "TBC", "FOREVER"
-local function DetectClient()
-    local toc = tonumber((select(4, SafeCall(GetBuildInfo))))
-    if toc then
-        if toc >= 11000 and toc < 12000 then return CLIENT_ERA end
-        if toc >= 20000 and toc < 21000 then return CLIENT_TBC end
-        if toc >= 16000 and toc < 17000 then return CLIENT_FOREVER end
-    end
-    return CLIENT_FOREVER
-end
-local CLIENT = DetectClient()
-local CLIENT_DISPLAY_NAME = {
-    [CLIENT_ERA] = L.CLIENT_ERA,
-    [CLIENT_TBC] = L.CLIENT_TBC,
-    [CLIENT_FOREVER] = L.CLIENT_FOREVER,
-}
-
--- ---------------------------------------------------------------------
 -- Icons and buff data
 -- ---------------------------------------------------------------------
 
@@ -173,10 +152,30 @@ local FOOD_SPELLS = ToSet({
     18125, 18141, 18192, 18194, 22730, 25661,
 })
 
+-- Spell name in the client's language: from the game first, otherwise
+-- from the names in Locales/ (taken from wowhead.com/forever).
+local SPELL_NAMES = L.SPELL or {}
+local function SpellName(id)
+    return (GetSpellNameAndIcon(id)) or SPELL_NAMES[id]
+end
+
 local WELL_FED_NAMES = { ["Well Fed"] = true }
 do
-    local name = GetSpellNameAndIcon(19705)
+    local name = SpellName(19705)
     if name then WELL_FED_NAMES[name] = true end
+end
+
+-- Words that mark a buff as a flask or an elixir, in the client's
+-- language (Locales/). Lua's lower() only changes A-Z, so the locale
+-- lists include each spelling that appears in the game.
+local FLASK_WORDS = L.MATCH_FLASK or { "Flask" }
+local ELIXIR_WORDS = L.MATCH_ELIXIR or { "Elixir" }
+local function HasWord(name, words)
+    local lowerName = string.lower(name)
+    for _, word in ipairs(words) do
+        if string.find(lowerName, string.lower(word), 1, true) then return true end
+    end
+    return false
 end
 
 -- Spell names for the lists above, used only when the client doesn't
@@ -206,8 +205,8 @@ local function ClassifyAura(name, spellId)
         if FOOD_NAMES[name] then return "food" end
     end
     if WELL_FED_NAMES[name] then return "food" end
-    if string.find(name, "Flask", 1, true) then return "flask" end
-    if string.find(name, "Elixir", 1, true) then return "elixir" end
+    if HasWord(name, FLASK_WORDS) then return "flask" end
+    if HasWord(name, ELIXIR_WORDS) then return "elixir" end
     return nil
 end
 
@@ -226,10 +225,22 @@ local RAID_BUFFS = {
 local RAID_BUFF_BY_NAME = {}
 for _, buff in ipairs(RAID_BUFFS) do
     for _, n in ipairs(buff.names) do RAID_BUFF_BY_NAME[n] = buff end
+    local labelParts = {}
     for _, id in ipairs(buff.spells) do
         local n, icon = GetSpellNameAndIcon(id)
-        if n then RAID_BUFF_BY_NAME[n] = buff end
+        n = n or SPELL_NAMES[id]
+        if n then
+            RAID_BUFF_BY_NAME[n] = buff
+            labelParts[#labelParts + 1] = n
+        end
         if icon and id == buff.spells[1] then buff.icon = icon end
+    end
+    -- Label in the client's language, e.g. "Mark of the Wild / Gift of the Wild"
+    -- (blessings show just the normal blessing's name).
+    if buff.blessing then
+        buff.label = labelParts[1] or buff.label
+    elseif #labelParts > 0 then
+        buff.label = table.concat(labelParts, " / ")
     end
 end
 
@@ -1371,7 +1382,7 @@ local function SkinOptionsPanel()
 
     local footer = optionsPanel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     footer:SetPoint("BOTTOMLEFT", 16, 14)
-    footer:SetText(string.format(L.FOOTER, tostring(GetAddonVersion()), CLIENT_DISPLAY_NAME[CLIENT] or CLIENT))
+    footer:SetText(string.format(L.FOOTER, tostring(GetAddonVersion())))
 
     optionsPanel:SetScript("OnShow", function()
         optionsOpen = true

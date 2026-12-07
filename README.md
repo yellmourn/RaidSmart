@@ -1,6 +1,6 @@
 # RaidSmart
 
-Raid awareness icons for **WoW: Forever**. A row of icons appears only when something needs attention:
+Raid awareness icons for **WoW: Forever** (1.60.1). Available in English, German, French, Spanish (EU and MX), Portuguese, Italian, Russian, Korean, and Simplified and Traditional Chinese. A row of icons appears only when something needs attention:
 
 - **Repair**: durability at or below your chosen percentage (0-100%)
 - **Food** / **Flask** / **Elixir**: buff missing or running low, with a countdown

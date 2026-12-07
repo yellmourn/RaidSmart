@@ -1,23 +1,44 @@
-## Interface: 11509, 20506, 16001
+## Interface: 16001
 ## Title: RaidSmart
-## Notes: Raid awareness icons: shows when you're missing a flask, elixir, Well Fed, weapon enhancement or raid buffs, when they're running low, and when your durability is low.
+## Notes: Shows a small row of icons when you need to repair, eat, use a flask, elixir or weapon enhancement, or get a raid buff from your group.
+## Notes-deDE: Zeigt eine kleine Symbolleiste, wenn du reparieren, essen, ein Fläschchen, Elixier oder eine Waffenverbesserung benutzen oder einen Schlachtzugsbuff aus deiner Gruppe holen musst.
+## Notes-frFR: Affiche une petite rangée d'icônes quand vous devez réparer, manger, utiliser un flacon, un élixir ou une amélioration d'arme, ou obtenir une amélioration de raid de votre groupe.
+## Notes-esES: Muestra una pequeña fila de iconos cuando necesitas reparar, comer, usar un frasco, elixir o mejora de arma, o conseguir un beneficio de banda de tu grupo.
+## Notes-esMX: Muestra una pequeña fila de íconos cuando necesitas reparar, comer, usar un frasco, elixir o mejora de arma, o conseguir un beneficio de banda de tu grupo.
+## Notes-ptBR: Mostra uma pequena fileira de ícones quando você precisa reparar, comer, usar um frasco, elixir ou aprimoramento de arma, ou receber um bônus de raide do seu grupo.
+## Notes-itIT: Mostra una piccola fila di icone quando devi riparare, mangiare, usare un tonico, un elisir o un potenziamento dell'arma, o ricevere un beneficio d'incursione dal tuo gruppo.
+## Notes-ruRU: Показывает небольшой ряд значков, когда нужно починиться, поесть, выпить настой или эликсир, улучшить оружие или получить рейдовый бафф от группы.
+## Notes-koKR: 수리, 음식, 영약, 비약, 무기 강화가 필요하거나 파티에서 받을 공격대 강화 효과가 빠졌을 때 작은 아이콘 줄을 표시합니다.
+## Notes-zhCN: 当你需要修理、进食、使用合剂、药剂或武器强化，或缺少队伍可提供的团队增益时，显示一排小图标。
+## Notes-zhTW: 當你需要修理、進食、使用精煉藥水、藥劑或武器強化，或缺少隊伍可提供的團隊增益時，顯示一排小圖示。
 ## Author: Yellmourn
 ## Version: 1.60.1
 ## IconTexture: Interface\AddOns\RaidSmart\Icon
 ## SavedVariables: RaidSmartDB
 
-# Interface 16001 = WoW: Forever Beta (client version 1.60.1). Install
-# into World of Warcraft/_classic_beta_/Interface/AddOns/RaidSmart.
-# 11509 = WoW Classic Era (1.15.9), 20506 = Burning Crusade Classic
-# Anniversary (2.5.6).
+# WoW: Forever only (client version 1.60.1, interface 16001). Install into
+# World of Warcraft/_classic_beta_/Interface/AddOns/RaidSmart.
 #
 # Libs/ embeds LibStub, CallbackHandler-1.0, LibDataBroker-1.1 and
 # LibDBIcon-1.0 for the DataBroker (Titan Panel, Arcana, etc.) launcher
 # and the standard minimap button.
+#
+# Locales/enUS.lua loads first and defines every string (also used for
+# enGB); each other file only applies when the client uses its language.
 
 Libs\LibStub\LibStub.lua
 Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
 Libs\LibDataBroker-1.1\LibDataBroker-1.1.lua
 Libs\LibDBIcon-1.0\LibDBIcon-1.0.lua
 Locales\enUS.lua
+Locales\deDE.lua
+Locales\frFR.lua
+Locales\esES.lua
+Locales\esMX.lua
+Locales\ptBR.lua
+Locales\itIT.lua
+Locales\ruRU.lua
+Locales\koKR.lua
+Locales\zhCN.lua
+Locales\zhTW.lua
 RaidSmart.lua

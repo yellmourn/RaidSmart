@@ -1269,37 +1269,54 @@ end)
 
 -- ---------------------------------------------------------------------
 -- Automatic repair at a vendor (repairs every item). Can ask first with
--- a popup. If SimpleAmmoCount is also asking about repairing a thrown
--- weapon, RaidSmart waits so its question shows up below that one.
+-- the same kind of popup SimpleAmmoCount uses for its Thrown weapon
+-- question. When SimpleAmmoCount asks that question, RaidSmart's popup
+-- always ends up below it.
 -- ---------------------------------------------------------------------
 
+-- Money with the g, s and c letters in the game's coin colors (same
+-- format as SimpleAmmoCount).
+local GOLD_LETTER = "|cffffd700g|r"
+local SILVER_LETTER = "|cffc7c7cfs|r"
+local COPPER_LETTER = "|cffeda55fc|r"
 local function FormatMoney(copper)
     copper = math.max(0, math.floor(tonumber(copper) or 0))
-    if GetCoinTextureString then
-        local text = SafeCall(GetCoinTextureString, copper)
-        if text then return text end
-    end
-    local gold = math.floor(copper / 10000)
-    local silver = math.floor(copper % 10000 / 100)
-    return string.format("%dg %ds %dc", gold, silver, copper % 100)
+    local g = math.floor(copper / 10000)
+    local s = math.floor((copper % 10000) / 100)
+    local c = copper % 100
+    if g > 0 then return g .. GOLD_LETTER .. " " .. s .. SILVER_LETTER .. " " .. c .. COPPER_LETTER end
+    if s > 0 then return s .. SILVER_LETTER .. " " .. c .. COPPER_LETTER end
+    return c .. COPPER_LETTER
 end
+
+local SAC_POPUP = "SIMPLEAMMOCOUNT_REPAIR_THROWN"
+local POPUP = "RAIDSMART_REPAIR_ALL"
 
 local function IsSimpleAmmoCountLoaded()
     local fn = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
     return fn and SafeCall(fn, "SimpleAmmoCount") and true or false
 end
 
+local function FindVisiblePopup(which)
+    if StaticPopup_FindVisible then return StaticPopup_FindVisible(which) end
+    for i = 1, (STATICPOPUP_NUMDIALOGS or 4) do
+        local f = GetGlobal("StaticPopup" .. i)
+        if f and f:IsShown() and f.which == which then return f end
+    end
+end
+
 local merchantOpen = false
 
 local function RepairCost()
     local cost, canRepair = SafeCall(GetRepairAllCost)
-    return tonumber(cost) or 0, canRepair
+    cost = tonumber(cost) or 0
+    return cost, (canRepair and cost > 0)
 end
 
 local function DoRepairAll()
     if not merchantOpen then return end
     local cost, canRepair = RepairCost()
-    if not canRepair or cost <= 0 then return end
+    if not canRepair then return end
     if (tonumber(SafeCall(GetMoney)) or 0) < cost then
         Chat(string.format(L.MSG_REPAIR_NO_MONEY, FormatMoney(cost)))
         return
@@ -1308,88 +1325,81 @@ local function DoRepairAll()
     Chat(string.format(L.MSG_REPAIRED, FormatMoney(cost)))
 end
 
-local POPUP = "RAIDSMART_REPAIR_ALL"
+local function PopupText(cost)
+    local text = L.REPAIR_ALL_QUESTION
+    if durabilityPct then
+        text = text .. "\n\n" .. string.format(L.REPAIR_ALL_DURABILITY, math.floor(durabilityPct))
+        text = text .. "\n" .. string.format(L.REPAIR_ALL_COST, FormatMoney(cost))
+    else
+        text = text .. "\n\n" .. string.format(L.REPAIR_ALL_COST, FormatMoney(cost))
+    end
+    return text
+end
+
 StaticPopupDialogs = StaticPopupDialogs or {}
 StaticPopupDialogs[POPUP] = {
-    text = L.REPAIR_POPUP,
-    button1 = L.REPAIR_BUTTON,
-    button2 = CANCEL or "Cancel",
+    text = "%s",
+    button1 = YES or "Yes",
+    button2 = NO or "No",
     OnAccept = function() DoRepairAll() end,
     timeout = 0,
-    whileDead = true,
+    whileDead = false,
     hideOnEscape = true,
+    preferredIndex = 3,
 }
 
-local function FindOurPopup()
-    if StaticPopup_FindVisible then
-        return StaticPopup_FindVisible(POPUP)
-    end
-    for i = 1, (STATICPOPUP_NUMDIALOGS or 4) do
-        local f = GetGlobal("StaticPopup" .. i)
-        if f and f:IsShown() and f.which == POPUP then return f end
-    end
+local function ShowRepairPopup(cost)
+    SafeCall(StaticPopup_Show, POPUP, PopupText(cost))
 end
 
--- A visible SimpleAmmoCount question, either a standard popup (its
--- "which" names the addon) or the addon's own popup frame.
-local sacFrames
-local function FindSimpleAmmoCountPopup()
-    for i = 1, (STATICPOPUP_NUMDIALOGS or 4) do
-        local f = GetGlobal("StaticPopup" .. i)
-        if f and f:IsShown() and type(f.which) == "string"
-            and (f.which:upper():find("SIMPLEAMMOCOUNT", 1, true) or f.which:upper():find("^SAC_")) then
-            return f, true
-        end
-    end
-    if not sacFrames then
-        sacFrames = {}
-        for name, obj in pairs(_G) do
-            if type(name) == "string" and name:find("^SimpleAmmoCount") and type(obj) == "table"
-                and type(obj.IsShown) == "function" then
-                local lower = name:lower()
-                if lower:find("popup", 1, true) or lower:find("repair", 1, true) or lower:find("confirm", 1, true) then
-                    sacFrames[#sacFrames + 1] = obj
-                end
-            end
-        end
-    end
-    for _, f in ipairs(sacFrames) do
-        if f:IsShown() then return f, false end
-    end
-end
-
--- Keeps RaidSmart's question below SimpleAmmoCount's for a few seconds
--- after it appears, in case SimpleAmmoCount asks a little later.
+-- While RaidSmart's popup is up: keep it below SimpleAmmoCount's (standard
+-- popups stack in the order they were shown, so if SimpleAmmoCount's came
+-- second, show ours again to move it to the bottom), and keep its cost
+-- current (e.g. after SimpleAmmoCount repaired the Thrown weapon).
 local watch = CreateFrame("Frame")
 watch:Hide()
 watch:SetScript("OnUpdate", function(self, elapsed)
-    self.t = self.t - elapsed
-    local ours = FindOurPopup()
-    if not ours or self.t <= 0 then
+    self.t = self.t + elapsed
+    if self.t < 0.1 then return end
+    self.t = 0
+    local ours = FindVisiblePopup(POPUP)
+    if not ours or not merchantOpen then
         self:Hide()
         return
     end
-    local sac, isStandard = FindSimpleAmmoCountPopup()
-    if not sac then return end
-    if isStandard then
-        -- Standard popups stack in the order they were shown. If ours
-        -- came first, show it again so it moves below SimpleAmmoCount's.
-        if not self.reordered and ours:GetTop() and sac:GetTop() and ours:GetTop() > sac:GetTop() then
-            self.reordered = true
-            local text = self.text
-            StaticPopup_Hide(POPUP)
-            StaticPopup_Show(POPUP, text)
+    local cost, canRepair = RepairCost()
+    if not canRepair then
+        SafeCall(StaticPopup_Hide, POPUP)
+        self:Hide()
+        return
+    end
+    local sac = FindVisiblePopup(SAC_POPUP)
+    local oursTop, sacTop = ours:GetTop(), sac and sac:GetTop()
+    if sac and oursTop and sacTop and oursTop > sacTop then
+        SafeCall(StaticPopup_Hide, POPUP)
+        ShowRepairPopup(cost)
+        self.cost = cost
+        return
+    end
+    if cost ~= self.cost then
+        self.cost = cost
+        local fs = ours.text or GetGlobal((ours:GetName() or "") .. "Text")
+        if fs then
+            fs:SetText(PopupText(cost))
+            if StaticPopup_Resize then SafeCall(StaticPopup_Resize, ours, POPUP) end
         end
-    else
-        ours:ClearAllPoints()
-        ours:SetPoint("TOP", sac, "BOTTOM", 0, -8)
     end
 end)
 
-local function RunAutoRepair()
+-- Returns false to try again (repair cost not readable yet).
+local function RunAutoRepair(lastTry)
     if not (db and db.repair.enabled) or not merchantOpen then return end
+    if not SafeCall(CanMerchantRepair) then return end
     local cost, canRepair = RepairCost()
-    if not canRepair or cost <= 0 then return end
+    if not canRepair then
+        if lastTry then return end
+        return false
+    end
     local limit = (tonumber(db.repair.limit) or 0) * 10000
     if limit > 0 and cost > limit then
         Chat(string.format(L.MSG_REPAIR_OVER_LIMIT, FormatMoney(cost), FormatMoney(limit)))
@@ -1400,32 +1410,43 @@ local function RunAutoRepair()
         return
     end
     if db.repair.ask then
-        local text = FormatMoney(cost)
-        StaticPopup_Show(POPUP, text)
-        watch.t, watch.text, watch.reordered = 4, text, false
+        ShowRepairPopup(cost)
+        watch.t, watch.cost = 0, cost
         watch:Show()
     else
         DoRepairAll()
     end
 end
 
--- Short wait after the vendor opens, longer with SimpleAmmoCount
--- installed so its thrown-weapon question (and repair) comes first.
+-- After the vendor opens: without SimpleAmmoCount, go after a short
+-- moment. With it, wait until its Thrown weapon question is up (or until
+-- it has had time to ask, about 1.7 seconds) so ours shows below it.
+local SAC_WAIT = 1.7
+local REPAIR_TRIES = 6
 local repairDelay = CreateFrame("Frame")
 repairDelay:Hide()
 repairDelay:SetScript("OnUpdate", function(self, elapsed)
-    self.t = self.t - elapsed
-    if self.t <= 0 then
+    self.elapsed = self.elapsed + elapsed
+    if self.waitForSac then
+        if self.elapsed < SAC_WAIT and not FindVisiblePopup(SAC_POPUP) then return end
+        self.waitForSac = false
+        self.next = self.elapsed
+    end
+    if self.elapsed < self.next then return end
+    self.tries = self.tries + 1
+    if RunAutoRepair(self.tries >= REPAIR_TRIES) == false then
+        self.next = self.elapsed + 0.25
+    else
         self:Hide()
-        RunAutoRepair()
     end
 end)
 
 local function OnMerchantShow()
     merchantOpen = true
     if not (db and db.repair.enabled) then return end
-    if not SafeCall(CanMerchantRepair) then return end
-    repairDelay.t = IsSimpleAmmoCountLoaded() and 1.0 or 0.3
+    repairDelay.elapsed, repairDelay.tries = 0, 0
+    repairDelay.waitForSac = IsSimpleAmmoCountLoaded()
+    repairDelay.next = 0.3
     repairDelay:Show()
 end
 
@@ -1433,7 +1454,7 @@ local function OnMerchantClosed()
     merchantOpen = false
     repairDelay:Hide()
     watch:Hide()
-    if StaticPopup_Hide then StaticPopup_Hide(POPUP) end
+    SafeCall(StaticPopup_Hide, POPUP)
 end
 
 -- ---------------------------------------------------------------------

@@ -1,5 +1,8 @@
 # RaidSmart Changelog
 
+## 1.60.1c
+- Shorter addon description and a "Smart Addons" category in the addon list.
+
 ## 1.60.1b
 - When dual wielding, the Weapon icon shows until both weapons have an enhancement.
 - Fixed an error in combat after using an icon's pick list.

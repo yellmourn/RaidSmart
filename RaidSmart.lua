@@ -263,7 +263,6 @@ local DEFAULTS = {
     lowTime = { weapon = 5, flask = 5, elixir = 5, food = 2 }, -- minutes, 0 = only when missing
     durabilityThreshold = 35,
     durabilityAverage = false,
-    checkOffHand = false,
     flaskCoversElixir = false,
     raidBuffsAlways = false,
     repair = { enabled = false, ask = true, limit = 0 }, -- limit in gold, 0 = none
@@ -693,7 +692,9 @@ end
 local function GetWeaponStatus()
     if not IsWeaponItem(16) then return "none" end
     local hasMH, mhExp, _, _, hasOH, ohExp = SafeCall(GetWeaponEnchantInfo)
-    local checkOH = db.checkOffHand and IsWeaponItem(17)
+    -- Dual wielding: the off-hand needs its own enhancement too. Shields
+    -- and held-in-off-hand items aren't weapons, so they're skipped.
+    local checkOH = IsWeaponItem(17)
     if not hasMH or (checkOH and not hasOH) then return "missing" end
     local left = (mhExp or 0) / 1000
     if checkOH then left = math.min(left, (ohExp or 0) / 1000) end
@@ -1908,16 +1909,12 @@ local function BuildTrackingTab()
         ScanDurability()
         UpdateDisplay()
     end)
-    local offhand = MakeCheck(f, L.OPT_CHECK_OFFHAND, "TOPLEFT", avg, "BOTTOMLEFT", 0, -2, function(v)
-        db.checkOffHand = v
-        UpdateDisplay()
-    end)
-    local flaskElixir = MakeCheck(f, L.OPT_FLASK_COVERS_ELIXIR, "TOPLEFT", offhand, "BOTTOMLEFT", 0, -2, function(v)
+    local flaskElixir = MakeCheck(f, L.OPT_FLASK_COVERS_ELIXIR, "TOPLEFT", avg, "BOTTOMLEFT", 0, -2, function(v)
         db.flaskCoversElixir = v
         UpdateDisplay()
     end)
     -- Long option texts wrap inside the right column.
-    for _, cb in ipairs({ avg, offhand, flaskElixir }) do
+    for _, cb in ipairs({ avg, flaskElixir }) do
         local label = cb.Text or cb.text or GetGlobal(cb:GetName() .. "Text")
         if label then
             label:SetWidth(200)
@@ -1929,7 +1926,6 @@ local function BuildTrackingTab()
         repair:SetChecked(db.track.repair)
         dura.Refresh()
         avg:SetChecked(db.durabilityAverage)
-        offhand:SetChecked(db.checkOffHand)
         flaskElixir:SetChecked(db.flaskCoversElixir)
     end)
 end

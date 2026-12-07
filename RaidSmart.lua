@@ -1168,14 +1168,6 @@ local function BuildGeneralTab()
         function() return db.moveMode end,
         function(v) SetMoveMode(v) end)
 
-    local align = MakeRadioGroup(f, L.OPT_ALIGN, {
-        { "LEFT", L.OPT_ALIGN_LEFT },
-        { "CENTER", L.OPT_ALIGN_CENTER },
-        { "RIGHT", L.OPT_ALIGN_RIGHT },
-    }, "TOPLEFT", movement.last, "BOTTOMLEFT", 2, -14,
-        function() return db.align end,
-        function(v) db.align = v; LayoutIcons(true) end)
-
     local size = MakeSlider(f, L.OPT_ICON_SIZE, 24, 80, 200, "TOPLEFT", f, "TOPLEFT", 300, -24,
         function(v) return string.format(L.OPT_CURRENT, v) end,
         function() return db.iconSize end,
@@ -1186,9 +1178,17 @@ local function BuildGeneralTab()
         function() return db.spacing end,
         function(v) db.spacing = v; ApplyAppearance() end)
 
+    local align = MakeRadioGroup(f, L.OPT_ALIGN, {
+        { "LEFT", L.OPT_ALIGN_LEFT },
+        { "CENTER", L.OPT_ALIGN_CENTER },
+        { "RIGHT", L.OPT_ALIGN_RIGHT },
+    }, "TOPLEFT", spacing, "BOTTOMLEFT", -4, -34,
+        function() return db.align end,
+        function(v) db.align = v; LayoutIcons(true) end)
+
     local reset = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
     reset:SetSize(140, 22)
-    reset:SetPoint("TOPLEFT", spacing, "BOTTOMLEFT", 0, -36)
+    reset:SetPoint("TOPLEFT", align.last, "BOTTOMLEFT", 4, -10)
     reset:SetText(L.OPT_RESET_POS)
     reset:SetScript("OnClick", function() ResetPositions() end)
 

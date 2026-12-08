@@ -14,7 +14,7 @@
 ## Category: Smart Addons
 ## X-Category: Smart Addons
 ## Author: Yellmourn
-## Version: 1.60.1b
+## Version: 1.60.1c
 ## IconTexture: Interface\AddOns\RaidSmart\Icon
 ## SavedVariables: RaidSmartDB
 
